@@ -7,11 +7,11 @@ use std::os::raw::{c_char, c_int};
 use std::ptr;
 
 use crate::{
-    bms_domain_elem_count, bms_edge_create, bms_edges_read_hflag, bms_face_create_verts,
-    bms_faces_read_hflag, bms_faces_read_mat_nr, bms_layer_count, bms_layer_info,
-    bms_layer_read_bools, bms_layer_read_byte_colors, bms_layer_read_floats, bms_layer_read_ints,
-    bms_mesh_create, bms_mesh_free, bms_snapshot, bms_totedge, bms_totface, bms_totvert,
-    bms_vert_create, BMEdge, BMFace, BMVert, BMesh, BmsDomain, LayerKind, BMS_LAYER_NAME_CAP,
+    BMEdge, BMFace, BMS_LAYER_NAME_CAP, BMVert, BMesh, BmsDomain, LayerKind, bms_domain_elem_count,
+    bms_edge_create, bms_edges_read_hflag, bms_face_create_verts, bms_faces_read_hflag,
+    bms_faces_read_mat_nr, bms_layer_count, bms_layer_info, bms_layer_read_bools,
+    bms_layer_read_byte_colors, bms_layer_read_floats, bms_layer_read_ints, bms_mesh_create,
+    bms_mesh_free, bms_snapshot, bms_totedge, bms_totface, bms_totvert, bms_vert_create,
 };
 
 pub struct BMeshOwned {

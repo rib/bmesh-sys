@@ -440,11 +440,8 @@ unsafe extern "C" {
     /// fan-triangulation and customdata interpolation are identical. Returns
     /// the new centre vertex, or null if the face has fewer than 3 corners
     /// (or exceeds the internal ngon capacity).
-    pub fn bms_face_poke_mode(
-        bm: *mut BMesh,
-        face: *mut BMFace,
-        center_mode: c_int,
-    ) -> *mut BMVert;
+    pub fn bms_face_poke_mode(bm: *mut BMesh, face: *mut BMFace, center_mode: c_int)
+    -> *mut BMVert;
 
     /// Like [`bms_face_poke_mode`], but additionally lifts the new centre
     /// vertex along the source face's normal. `center_mode` selects the centre
@@ -919,11 +916,8 @@ unsafe extern "C" {
     /// `use_normal_flip = false`.
     ///
     /// Returns false if the operator rejected the input.
-    pub fn bms_extrude_edge_only(
-        bm: *mut BMesh,
-        edges: *mut *mut BMEdge,
-        edges_len: c_int,
-    ) -> bool;
+    pub fn bms_extrude_edge_only(bm: *mut BMesh, edges: *mut *mut BMEdge, edges_len: c_int)
+    -> bool;
 
     /// Marks each input vert with `BM_ELEM_TAG`, then invokes BMesh's
     /// `extrude_vert_indiv` operator. For each input vert a duplicate vert is
@@ -1784,11 +1778,7 @@ unsafe extern "C" {
     /// `edges` points to an array of `edges_len` edge pointers belonging to
     /// `bm`. The operator's `edges.out` slot is not surfaced by this binding.
     /// Returns false if the operator rejected the input.
-    pub fn bms_edgenet_prepare(
-        bm: *mut BMesh,
-        edges: *mut *mut BMEdge,
-        edges_len: c_int,
-    ) -> bool;
+    pub fn bms_edgenet_prepare(bm: *mut BMesh, edges: *mut *mut BMEdge, edges_len: c_int) -> bool;
 
     /// Capturing variant of [`bms_edgenet_prepare`].
     ///
@@ -2100,12 +2090,7 @@ unsafe extern "C" {
     /// transform; the buffer is read, not modified. When `calc_uvs` is true
     /// the new faces receive default UVs on the active UV layer. The
     /// operator's `verts.out` slot is not surfaced by this binding.
-    pub fn bms_create_cube(
-        bm: *mut BMesh,
-        size: f32,
-        matrix: *const f32,
-        calc_uvs: bool,
-    );
+    pub fn bms_create_cube(bm: *mut BMesh, size: f32, matrix: *const f32, calc_uvs: bool);
 
     /// Capturing variant of [`bms_create_cube`].
     ///
@@ -2291,11 +2276,7 @@ unsafe extern "C" {
     ///
     /// `faces` points to an array of `faces_len` face pointers belonging
     /// to `bm`. Returns false if the operator rejected the input.
-    pub fn bms_reverse_uvs(
-        bm: *mut BMesh,
-        faces: *mut *mut BMFace,
-        faces_len: c_int,
-    ) -> bool;
+    pub fn bms_reverse_uvs(bm: *mut BMesh, faces: *mut *mut BMFace, faces_len: c_int) -> bool;
 
     /// Maps to BMesh's `collapse_uvs` operator: averages and collapses the
     /// per-loop values of interpolatable loop-customdata layers (UVs and
@@ -2304,11 +2285,7 @@ unsafe extern "C" {
     ///
     /// `edges` points to an array of `edges_len` edge pointers belonging
     /// to `bm`. Returns false if the operator rejected the input.
-    pub fn bms_collapse_uvs(
-        bm: *mut BMesh,
-        edges: *mut *mut BMEdge,
-        edges_len: c_int,
-    ) -> bool;
+    pub fn bms_collapse_uvs(bm: *mut BMesh, edges: *mut *mut BMEdge, edges_len: c_int) -> bool;
 
     /// Maps to BMesh's `average_vert_facedata` operator: averages the
     /// per-loop values of interpolatable loop-customdata layers across the
@@ -2390,11 +2367,7 @@ unsafe extern "C" {
     ///
     /// `faces` points to an array of `faces_len` face pointers belonging to
     /// `bm`. The mesh behind `bm` is mutated in place.
-    pub fn bms_flip_quad_tessellation(
-        bm: *mut BMesh,
-        faces: *mut *mut BMFace,
-        faces_len: c_int,
-    );
+    pub fn bms_flip_quad_tessellation(bm: *mut BMesh, faces: *mut *mut BMFace, faces_len: c_int);
 
     /// Invoke BMesh's `recalc_face_normals` BMOP ("Recalculate Outside") on
     /// the supplied face set. Recomputes each face's cached normal from its
@@ -4416,11 +4389,7 @@ unsafe extern "C" {
     /// A `CD_PROP_BYTE_COLOR` slot is **4 lanes × 1 byte = 4 bytes**; do not
     /// use [`bms_elem_set_float4`] on one, as its 16-byte store would overrun
     /// the slot by 12 bytes into the neighbouring layer.
-    pub fn bms_elem_set_byte_color(
-        elem: *mut std::ffi::c_void,
-        offset: c_int,
-        value: *const u8,
-    );
+    pub fn bms_elem_set_byte_color(elem: *mut std::ffi::c_void, offset: c_int, value: *const u8);
 
     /// Read every element-of-`domain`'s `CD_PROP_BYTE_COLOR` value at
     /// `offset` into a flat byte buffer, in the same iteration order as

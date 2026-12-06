@@ -3,7 +3,7 @@
 
 use bmesh_sys::owned::{BMeshOwned, LayerValues};
 use bmesh_sys::*;
-use std::ffi::{c_void, CString};
+use std::ffi::{CString, c_void};
 use std::os::raw::{c_char, c_int};
 
 const CD_MDEFORMVERT: c_int = 2;
@@ -213,9 +213,11 @@ fn layers_enumerate_and_snapshot_carries_values() {
         if domain == BmsDomain::Vert {
             assert!(listed.iter().any(|(name, type_code, _)| name == "vert_int8"
                 && LayerKind::from_cd_type(*type_code) == LayerKind::Other(CD_PROP_INT8)));
-            assert!(listed
-                .iter()
-                .any(|(name, type_code, _)| name.is_empty() && *type_code == CD_MDEFORMVERT));
+            assert!(
+                listed
+                    .iter()
+                    .any(|(name, type_code, _)| name.is_empty() && *type_code == CD_MDEFORMVERT)
+            );
         }
     }
 

@@ -136,19 +136,34 @@ fn vert_normals_read_after_update() {
     assert_eq!(totvert, 4);
 
     let mut normals = vec![f32::NAN; (totvert * 3) as usize];
-    let written = unsafe { bms_vert_normals_read(bm.raw(), normals.as_mut_ptr(), normals.len() as i32) };
-    assert_eq!(written, totvert, "should report and write every vertex normal");
+    let written =
+        unsafe { bms_vert_normals_read(bm.raw(), normals.as_mut_ptr(), normals.len() as i32) };
+    assert_eq!(
+        written, totvert,
+        "should report and write every vertex normal"
+    );
 
     for n in normals.chunks_exact(3) {
-        assert!(n[0].abs() < 1e-6 && n[1].abs() < 1e-6, "expected an axis-aligned +Z normal, got {n:?}");
+        assert!(
+            n[0].abs() < 1e-6 && n[1].abs() < 1e-6,
+            "expected an axis-aligned +Z normal, got {n:?}"
+        );
         assert!((n[2] - 1.0).abs() < 1e-6, "expected +Z normal, got {n:?}");
     }
 
     // A buffer that is too small writes nothing but still reports the true count.
     let mut sentinel = [42.0f32; 3];
-    let count = unsafe { bms_vert_normals_read(bm.raw(), sentinel.as_mut_ptr(), sentinel.len() as i32) };
-    assert_eq!(count, totvert, "true vertex count is reported even when truncated");
-    assert_eq!(sentinel, [42.0, 42.0, 42.0], "nothing written when capacity is insufficient");
+    let count =
+        unsafe { bms_vert_normals_read(bm.raw(), sentinel.as_mut_ptr(), sentinel.len() as i32) };
+    assert_eq!(
+        count, totvert,
+        "true vertex count is reported even when truncated"
+    );
+    assert_eq!(
+        sentinel,
+        [42.0, 42.0, 42.0],
+        "nothing written when capacity is insufficient"
+    );
 }
 
 /// Port of Blender's `BMeshCoreTest.BMVertCreate` C++ gtest
