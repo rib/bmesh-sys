@@ -86,6 +86,24 @@ extern "C"
     BMVert *bms_semv(BMesh *bm, BMVert *tv, BMEdge *e, BMEdge **r_e);
     BMEdge *bms_jekv(BMesh *bm, BMEdge *e_kill, BMVert *v_kill);
     BMVert *bms_jvke(BMesh *bm, BMEdge *e_kill, BMVert *v_kill);
+    /* JVKE with every flag explicit. `do_del` frees `v_kill` at the end
+     * (clear: it is left in the mesh with no edges). `check_double` merges
+     * each edge moved onto the surviving vertex into an existing edge with
+     * the same endpoints. `kill_degenerate_faces` kills the faces that lose
+     * a corner and drop below three sides. Returns the surviving vertex. */
+    BMVert *bms_jvke_ex(BMesh *bm,
+                        BMEdge *e_kill,
+                        BMVert *v_kill,
+                        bool do_del,
+                        bool check_double,
+                        bool kill_degenerate_faces);
+    /* Edge collapse (`BM_edge_collapse`) with its flags explicit. Always merges
+     * moved edges into existing edges with the same endpoints. */
+    BMVert *bms_edge_collapse_ex(BMesh *bm,
+                                 BMEdge *e_kill,
+                                 BMVert *v_kill,
+                                 bool do_del,
+                                 bool kill_degenerate_faces);
     BMFace *bms_jfke(BMesh *bm, BMFace *f1, BMFace *f2, BMEdge *e);
     void bms_loop_reverse(BMesh *bm, BMFace *f);
     BMEdge *bms_edge_separate(BMesh *bm, BMEdge *e, BMLoop *l_sep);

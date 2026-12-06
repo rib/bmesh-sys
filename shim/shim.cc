@@ -248,6 +248,17 @@ extern "C"
                                                 /*kill_degenerate_faces=*/false);
     }
 
+    BMVert *bms_jvke_ex(BMesh *bm,
+                        BMEdge *e_kill,
+                        BMVert *v_kill,
+                        bool do_del,
+                        bool check_double,
+                        bool kill_degenerate_faces)
+    {
+        return bmesh_kernel_join_vert_kill_edge(
+            bm, e_kill, v_kill, do_del, check_double, kill_degenerate_faces);
+    }
+
     BMFace *bms_jfke(BMesh *bm, BMFace *f1, BMFace *f2, BMEdge *e)
     {
         return bmesh_kernel_join_face_kill_edge(bm, f1, f2, e);
@@ -413,6 +424,15 @@ extern "C"
         return BM_edge_collapse(bm, e_kill, v_kill,
                                 /*do_del=*/true,
                                 /*kill_degenerate_faces=*/false);
+    }
+
+    BMVert *bms_edge_collapse_ex(BMesh *bm,
+                                 BMEdge *e_kill,
+                                 BMVert *v_kill,
+                                 bool do_del,
+                                 bool kill_degenerate_faces)
+    {
+        return BM_edge_collapse(bm, e_kill, v_kill, do_del, kill_degenerate_faces);
     }
 
     BMFace *bms_faces_join_ex(

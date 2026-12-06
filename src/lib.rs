@@ -184,6 +184,22 @@ unsafe extern "C" {
     /// bmesh: `bmesh_kernel_join_vert_kill_edge`
     pub fn bms_jvke(bm: *mut BMesh, e_kill: *mut BMEdge, v_kill: *mut BMVert) -> *mut BMVert;
 
+    /// JVKE with every flag explicit. `do_del` frees `v_kill` at the end
+    /// (clear: it stays in the mesh with no edges, for the caller to free).
+    /// `check_double` merges each edge moved onto the surviving vertex into an
+    /// existing edge with the same endpoints. `kill_degenerate_faces` kills
+    /// the faces that lose a corner and drop below three sides. Returns the
+    /// surviving vertex.
+    /// bmesh: `bmesh_kernel_join_vert_kill_edge`
+    pub fn bms_jvke_ex(
+        bm: *mut BMesh,
+        e_kill: *mut BMEdge,
+        v_kill: *mut BMVert,
+        do_del: bool,
+        check_double: bool,
+        kill_degenerate_faces: bool,
+    ) -> *mut BMVert;
+
     /// JFKE — Join Face, Kill Edge.
     /// bmesh: `bmesh_kernel_join_face_kill_edge`
     pub fn bms_jfke(
@@ -343,6 +359,18 @@ unsafe extern "C" {
         bm: *mut BMesh,
         e_kill: *mut BMEdge,
         v_kill: *mut BMVert,
+    ) -> *mut BMVert;
+
+    /// bmesh: `BM_edge_collapse` with its flags explicit. Moved edges are
+    /// always merged into existing edges with the same endpoints;
+    /// `kill_degenerate_faces` kills the faces that drop below three sides,
+    /// and `do_del` frees `v_kill` at the end. Returns the surviving vertex.
+    pub fn bms_edge_collapse_ex(
+        bm: *mut BMesh,
+        e_kill: *mut BMEdge,
+        v_kill: *mut BMVert,
+        do_del: bool,
+        kill_degenerate_faces: bool,
     ) -> *mut BMVert;
 
     /// bmesh: `bmesh_kernel_vert_separate`. Returns the number of resulting
