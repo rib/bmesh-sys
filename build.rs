@@ -13,6 +13,7 @@ fn main() {
     println!("cargo:rerun-if-changed=shim/inset_trace.cc");
     println!("cargo:rerun-if-changed=shim/misc_stubs.cc");
     println!("cargo:rerun-if-changed=shim/clog_stubs.h");
+    println!("cargo:rerun-if-changed=shim/fmt/ranges.h");
 
     let vendor = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("vendor");
     let bmesh_core = vendor.join("bmesh/intern/bmesh_core.cc");
@@ -34,9 +35,11 @@ fn main() {
         .std("c++20")
         .warnings(false)
         .flag_if_supported("-funsigned-char")
-        // Don't define WITH_GMP — Blender's source uses `#ifdef WITH_FOO`
-        // (presence check), so even WITH_FOO=0 enables the gated code. We
-        // leave it undefined so the GMP-boolean path stays disabled.
+        // Don't define WITH_GMP or WITH_TBB — Blender's source uses `#ifdef
+        // WITH_FOO` (presence check), so even WITH_FOO=0 enables the gated
+        // code. We leave both undefined: the GMP-boolean path stays disabled,
+        // and so do the TBB paths, so the threading helpers take their serial
+        // fallbacks and no TBB header is needed to build.
         //
         // WITH_BULLET *is* defined: the 3D convex-hull engine and its C-API
         // glue are vendored (see `hull_files` below), and this is the gate
@@ -52,7 +55,6 @@ fn main() {
         // in the vendored math headers; it is a compile-time define, not a
         // dependency.
         .define("BT_USE_DOUBLE_PRECISION", None)
-        .define("WITH_TBB", Some("0"))
         .define("BMESH_EMBEDDED_BUILD", Some("1"))
         // Force-include the stubs header into every TU so symbol stubs
         // (e.g. BM_verts_calc_rotate_beauty) are visible everywhere.

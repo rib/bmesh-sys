@@ -159,8 +159,8 @@ The glue (`RBI_hull_api.h`) flattens the engine's half-edge adjacency into flat 
 
 Set in [`build.rs`](build.rs):
 
-- **`WITH_TBB=0`** — disables Threading Building Blocks. We single-thread bmesh.
-- **`WITH_GMP` undefined** — Blender uses `#ifdef WITH_X` (presence check); defining `WITH_GMP=0` would *enable* the gated code, so it stays undefined.
+- **`WITH_TBB` undefined** — keeps Threading Building Blocks out of the build; bmesh runs single-threaded. Blender uses `#ifdef WITH_X` (presence check), so the macro is left undefined rather than given a false value: defining it at all, `WITH_TBB=0` included, would *enable* the TBB code paths and make the TBB headers a build requirement. Left undefined, the gated threading helpers compile to their serial fallbacks and no TBB header is included.
+- **`WITH_GMP` undefined** — the same presence check: defining `WITH_GMP=0` would *enable* the gated code, so it stays undefined.
 - **`WITH_BULLET` defined** — admits the `convex_hull` operator. All four `#ifdef WITH_BULLET` sites in the vendored tree belong to that one feature (two bracket the operator body in `bmo_hull.cc`, two gate its op-def and its entry in the registration table in `bmesh_opdefines.cc`), so defining it exposes precisely `convex_hull` and nothing else.
 - **`BT_USE_DOUBLE_PRECISION`** — the hull engine's scalar posture. Its C-API glue is written against a double-precision scalar, which is also how the engine is configured upstream; this selects the generic (non-SIMD) code paths in the vendored math headers. A compile-time define, not a dependency.
 - **`-include shim/clog_stubs.h`** — force-includes the CLG_LOG macro stubs into every TU.
@@ -194,6 +194,23 @@ overlays them after copying pristine upstream.
 | `vendor/blenlib/wcwidth.h` | `shim/vendor_stubs/wcwidth.h` | `extern/wcwidth` only *declares* `mk_wcwidth()`; its impl (`wcwidth.c`) isn't compiled. `BLI_string_utf8.cc` includes it but the symbol is never exercised on any A/B path. Stub provides an inline `mk_wcwidth` returning 1 (one column / codepoint). |
 | `vendor/blenloader/BLO_read_write.hh` | `shim/vendor_stubs/BLO_read_write.hh` | `customdata.cc` references the `.blend` read/write API, but bmesh-sys never serialises a mesh; the real header drags in the whole loader. Stub provides no-op `BlendWriter` / `BlendDataReader` + free functions. |
 | `vendor/blenlib/BLT_translation.hh` | generated inline by `vendor.sh` | blentranslation not vendored; the translation macros are stubbed in `shim/clog_stubs.h`, so this only needs to exist and be empty. |
+
+One further stub header stands in for a header that is not vendored at all, so
+it is not overlaid into `vendor/`. It lives directly under [`shim/`](shim/),
+which `build.rs` puts on the include path, at the path the include names (the
+same arrangement as `shim/CLG_log.h`):
+
+| Include | Stub | Why a stub |
+|---|---|---|
+| `<fmt/ranges.h>` | `shim/fmt/ranges.h` | Stands in for the range-formatting header of the fmt library. Exactly one include reaches it: `vendor/blenlib/BLI_string_ref.hh` includes it so that it can specialise `fmt::is_range` for `StringRef` and `StringRefNull`. The stub's only declaration is that template, left undefined, which is all an explicit specialisation needs; it is this crate's own text and holds no fmt code. No fmt source is vendored, because no compiled translation unit calls fmt. |
+
+The other fmt includes in the vendored tree (`blenlib/intern/timeit.cc`,
+`blenlib/intern/index_mask.cc`, `blenkernel/BKE_anonymous_attribute_make.hh`)
+sit in files that are neither compiled nor included by anything compiled, and
+stay unresolved. Should a later Blender pin make a compiled source call fmt, a
+host without fmt headers stops at compile time, on the missing header or on the
+undefined template; that is the point at which to vendor fmt, not to grow the
+stub.
 
 ## In-place patches to vendored upstream
 
