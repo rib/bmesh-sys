@@ -34,7 +34,20 @@ fn main() {
     b.cpp(true)
         .std("c++20")
         .warnings(false)
+        // The three flags common to Blender's own platform compiler-flag
+        // lists for GCC and Clang, each passed wherever the compiler accepts
+        // it, so that in these respects the vendored sources are compiled as
+        // those builds of Blender compile them. Without `-ffp-contract=off` a
+        // default build fuses a multiply and an add into one operation that
+        // rounds once, wherever the target's baseline instruction set has a
+        // fused multiply-add (arm64 has one, baseline x86-64 has none), and
+        // the vendored arithmetic then rounds differently from Blender's
+        // build of the same code. Without `-fno-strict-aliasing` an optimised
+        // build assumes the strict-aliasing rules, which Blender's build
+        // turns off for these sources.
         .flag_if_supported("-funsigned-char")
+        .flag_if_supported("-ffp-contract=off")
+        .flag_if_supported("-fno-strict-aliasing")
         // Don't define WITH_GMP or WITH_TBB — Blender's source uses `#ifdef
         // WITH_FOO` (presence check), so even WITH_FOO=0 enables the gated
         // code. We leave both undefined: the GMP-boolean path stays disabled,
