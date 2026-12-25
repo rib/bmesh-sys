@@ -2600,6 +2600,52 @@ extern "C"
                                BMHeader **out_geom, int out_geom_cap,
                                int *r_geom_len);
 
+    /* Variant of `bms_subdivide_core_out` that also fills the operator's
+     * `edge_percents` map, which places the cut along an edge. All other
+     * parameters and the three captured slots are those of
+     * `bms_subdivide_core_out`.
+     *
+     *   - `percent_edges`, `percents` — parallel arrays of `percents_len`
+     *     entries: `percents[i]` is the cut position on `percent_edges[i]`, as
+     *     a fraction of the way from the edge's first endpoint to its second,
+     *     in the order `bms_edge_verts` reports them. Both may be null when
+     *     `percents_len == 0`, which leaves the map empty.
+     *
+     * The operator reads the map only when `cuts == 1`; at any other count
+     * the cuts are evenly spaced. An edge in `edges` with no entry is cut at
+     * its midpoint, and an entry for an edge not in `edges` has no effect.
+     * Values are not clamped. The map's keys must be distinct.
+     *
+     * With a nonzero `smooth` (and `use_sphere` off) the smoothing step takes
+     * a mapped edge's new vertex to be at fraction 0, whatever its entry says,
+     * and so moves it to the edge's first endpoint.
+     *
+     * Returns 0 on success, or -1 if BMO_op_initf rejected the input, a length
+     * or cap is negative, or an array is null with a nonzero length or cap. On
+     * a -1 return the mesh and the out-params are untouched. */
+    int bms_subdivide_core_percents_out(BMesh *bm,
+                                        BMEdge **edges, int edges_len,
+                                        BMEdge **percent_edges,
+                                        const float *percents, int percents_len,
+                                        int cuts,
+                                        float smooth,
+                                        int smooth_falloff,
+                                        bool use_smooth_even,
+                                        float fractal,
+                                        float along_normal,
+                                        int seed,
+                                        int quad_corner_type,
+                                        bool use_grid_fill,
+                                        bool use_single_edge,
+                                        bool use_only_quads,
+                                        bool use_sphere,
+                                        BMHeader **out_split, int out_split_cap,
+                                        int *r_split_len,
+                                        BMHeader **out_inner, int out_inner_cap,
+                                        int *r_inner_len,
+                                        BMHeader **out_geom, int out_geom_cap,
+                                        int *r_geom_len);
+
     /* Invoke BMesh's `bisect_edges` operator on the supplied edge set. This
      * is the pure per-edge midpoint-split phase: each input edge is split into
      * `cuts` evenly-spaced segments, introducing `cuts` two-valence vertices
@@ -2614,6 +2660,34 @@ extern "C"
     bool bms_bisect_edges(BMesh *bm,
                           BMEdge **edges, int edges_len,
                           int cuts);
+
+    /* Variant of `bms_bisect_edges` that also fills the operator's
+     * `edge_percents` map and reads back its `geom_split.out` slot.
+     *
+     *   - `edges`, `cuts` — as for `bms_bisect_edges`.
+     *   - `percent_edges`, `percents`, `percents_len` — the cut positions, with
+     *     the meaning and rules given for `bms_subdivide_core_percents_out`:
+     *     read only when `cuts == 1`, midpoint for an edge with no entry, no
+     *     effect for an edge not in `edges`, no clamping, distinct keys.
+     *   - `out_buf`, `out_cap` — receive the slot: every new vertex, then
+     *     every segment of the cut edges (each input edge survives as one of
+     *     its own segments), each group in mesh iteration order. The slot's
+     *     declared type also admits faces, but the operator puts none in it.
+     *     Elements are written type-erased; classify with `bms_elem_htype`.
+     *
+     * Up to `out_cap` pointers are written and the full slot length is
+     * returned, so a return greater than `out_cap` signals truncation. The
+     * mesh is cut either way, a size-probe call (`out_cap == 0`) included.
+     *
+     * Returns -1, with the mesh untouched, if BMO_op_initf rejected the input,
+     * a length or cap is negative, or an array is null with a nonzero length
+     * or cap. */
+    int bms_bisect_edges_percents_out(BMesh *bm,
+                                      BMEdge **edges, int edges_len,
+                                      BMEdge **percent_edges,
+                                      const float *percents, int percents_len,
+                                      int cuts,
+                                      BMHeader **out_buf, int out_cap);
 
     /* Invoke BMesh's `collapse` operator on the supplied edge set. Collapses
      * each connected group of input edges to a single vertex, welding their

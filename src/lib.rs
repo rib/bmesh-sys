@@ -2658,6 +2658,74 @@ unsafe extern "C" {
         r_geom_len: *mut c_int,
     ) -> c_int;
 
+    /// Variant of [`bms_subdivide_core_out`] that also gives the position of
+    /// the cut along individual edges, through the operator's `edge_percents`
+    /// map.
+    ///
+    /// - `edges`, `edges_len` — the edges to subdivide. An edge listed twice
+    ///   is cut once.
+    /// - `percent_edges`, `percents`, `percents_len` — two parallel arrays of
+    ///   `percents_len` entries, independent of `edges`. `percents[i]` is the
+    ///   cut position on `percent_edges[i]`, as a fraction of the way from the
+    ///   edge's first endpoint to its second, in the order [`bms_edge_verts`]
+    ///   reports them. Both pointers may be null when `percents_len == 0`.
+    /// - `cuts` through `use_sphere` — as for [`bms_subdivide_edges`].
+    /// - `out_*`, `*_cap`, `r_*_len` — as for [`bms_subdivide_core_out`].
+    ///
+    /// Positions apply only when `cuts == 1`; at any other count the map is
+    /// ignored and the cuts are evenly spaced. An edge in `edges` with no
+    /// entry is cut at its midpoint. An entry for an edge not in `edges` has
+    /// no effect. Values are not clamped: 0 and 1 put the new vertex on an
+    /// endpoint, leaving a zero-length edge, and values outside that range put
+    /// it on the edge's line beyond the endpoint. List each edge at most once
+    /// in `percent_edges`: which of two entries the operator reads is
+    /// unspecified. No listed edge pointer may be null.
+    ///
+    /// With a nonzero `smooth` (and `use_sphere` off) the smoothing step takes
+    /// a mapped edge's new vertex to be at fraction 0, whatever its entry
+    /// says, and so moves it to the edge's first endpoint.
+    ///
+    /// Each slot lists its vertices, then its edges, then its faces, each
+    /// group in mesh iteration order (not the order of `edges`):
+    /// - `geom_split.out` -> `out_split` — vertices and edges only: the new
+    ///   vertex and the segments of each cut edge.
+    /// - `geom_inner.out` -> `out_inner` — vertices, edges and faces.
+    /// - `geom.out` -> `out_geom` — vertices, edges and faces.
+    ///
+    /// Returns `0` on success, including when a buffer was too small (its
+    /// `r_*_len` then exceeds its cap). Returns `-1`, with the mesh and the
+    /// out-params untouched, if the operator rejected the input, a length or
+    /// cap is negative, or an array is null with a nonzero length or cap.
+    pub fn bms_subdivide_core_percents_out(
+        bm: *mut BMesh,
+        edges: *mut *mut BMEdge,
+        edges_len: c_int,
+        percent_edges: *mut *mut BMEdge,
+        percents: *const f32,
+        percents_len: c_int,
+        cuts: c_int,
+        smooth: f32,
+        smooth_falloff: c_int,
+        use_smooth_even: bool,
+        fractal: f32,
+        along_normal: f32,
+        seed: c_int,
+        quad_corner_type: c_int,
+        use_grid_fill: bool,
+        use_single_edge: bool,
+        use_only_quads: bool,
+        use_sphere: bool,
+        out_split: *mut *mut BMHeader,
+        out_split_cap: c_int,
+        r_split_len: *mut c_int,
+        out_inner: *mut *mut BMHeader,
+        out_inner_cap: c_int,
+        r_inner_len: *mut c_int,
+        out_geom: *mut *mut BMHeader,
+        out_geom_cap: c_int,
+        r_geom_len: *mut c_int,
+    ) -> c_int;
+
     /// Invoke BMesh's `subdivide_edgering` BMOP on the supplied edge set. The
     /// edge-ring is subdivided across its connecting faces, inserting `cuts`
     /// new loops and re-filling the spans with interpolated geometry. The mesh
@@ -2728,6 +2796,54 @@ unsafe extern "C" {
         edges_len: c_int,
         cuts: c_int,
     ) -> bool;
+
+    /// Variant of [`bms_bisect_edges`] that also gives the position of the cut
+    /// along individual edges, through the operator's `edge_percents` map, and
+    /// captures its `geom_split.out` slot.
+    ///
+    /// - `edges`, `edges_len` — the edges to split. An edge listed twice is
+    ///   split twice, the second time on the segment that kept its pointer.
+    /// - `percent_edges`, `percents`, `percents_len` — two parallel arrays of
+    ///   `percents_len` entries, independent of `edges`. `percents[i]` is the
+    ///   cut position on `percent_edges[i]`, as a fraction of the way from the
+    ///   edge's first endpoint to its second, in the order [`bms_edge_verts`]
+    ///   reports them. Both pointers may be null when `percents_len == 0`.
+    /// - `cuts` — number of cuts per edge.
+    /// - `out_buf`, `out_cap` — caller-allocated buffer for the slot, and its
+    ///   capacity in pointers. `out_buf` may be null only when `out_cap` is
+    ///   zero (size-probing mode; the mesh is still cut).
+    ///
+    /// Positions apply only when `cuts == 1`; at any other count the map is
+    /// ignored and the cuts are evenly spaced. An edge in `edges` with no
+    /// entry is cut at its midpoint. An entry for an edge not in `edges` has
+    /// no effect. Values are not clamped: 0 and 1 put the new vertex on an
+    /// endpoint, leaving a zero-length edge, and values outside that range put
+    /// it on the edge's line beyond the endpoint. List each edge at most once
+    /// in `percent_edges`: which of two entries the operator reads is
+    /// unspecified. No listed edge pointer may be null.
+    ///
+    /// The slot holds the new vertices, then every segment of the cut edges
+    /// (each input edge survives as one of its own segments), each group in
+    /// mesh iteration order (not the order of `edges`). Its declared type also
+    /// admits faces, but the operator puts none in it. Pointers are returned
+    /// type-erased as [`BMHeader`]; classify each with [`bms_elem_htype`].
+    ///
+    /// Returns the slot's full length, with up to `min(length, out_cap)`
+    /// pointers written; a return greater than `out_cap` signals truncation.
+    /// Returns `-1`, with the mesh untouched, if the operator rejected the
+    /// input, a length or cap is negative, or an array is null with a nonzero
+    /// length or cap.
+    pub fn bms_bisect_edges_percents_out(
+        bm: *mut BMesh,
+        edges: *mut *mut BMEdge,
+        edges_len: c_int,
+        percent_edges: *mut *mut BMEdge,
+        percents: *const f32,
+        percents_len: c_int,
+        cuts: c_int,
+        out_buf: *mut *mut BMHeader,
+        out_cap: c_int,
+    ) -> c_int;
 
     /// Invoke BMesh's `collapse` BMOP on the supplied edge set. Collapses
     /// each connected group of input edges to a single vertex, welding their
@@ -4889,6 +5005,148 @@ mod tests {
             let (gv, ge, gf) = tally(&geom, geom_len);
             assert_eq!(geom_len, 45);
             assert_eq!((gv, ge, gf), (12, 24, 9));
+
+            bms_mesh_free(bm);
+        }
+    }
+
+    #[test]
+    fn bisect_edges_percents_out_places_cut_and_captures_slot() {
+        const BM_VERT: c_int = 1;
+        const BM_EDGE: c_int = 2;
+
+        unsafe {
+            let bm = bms_mesh_create();
+            assert!(!bm.is_null());
+
+            // Two loose edges along X; both have a position, one is cut.
+            let coords: [[f32; 3]; 4] = [
+                [0.0, 0.0, 0.0],
+                [4.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [4.0, 1.0, 0.0],
+            ];
+            let verts = coords.map(|co| bms_vert_create(bm, co.as_ptr()));
+            let cut = bms_edge_create(bm, verts[0], verts[1], false);
+            let uncut = bms_edge_create(bm, verts[2], verts[3], false);
+            assert!(!cut.is_null() && !uncut.is_null());
+
+            let mut edges = [cut];
+            let mut percent_edges = [uncut, cut];
+            let percents = [0.75f32, 0.25];
+            let mut out = [core::ptr::null_mut::<BMHeader>(); 8];
+
+            // A null buffer with a nonzero cap is rejected before any cut.
+            let rejected = bms_bisect_edges_percents_out(
+                bm,
+                edges.as_mut_ptr(),
+                1,
+                percent_edges.as_mut_ptr(),
+                percents.as_ptr(),
+                2,
+                1,
+                core::ptr::null_mut(),
+                8,
+            );
+            assert_eq!(rejected, -1);
+            assert_eq!(bms_totvert(bm), 4);
+
+            let count = bms_bisect_edges_percents_out(
+                bm,
+                edges.as_mut_ptr(),
+                1,
+                percent_edges.as_mut_ptr(),
+                percents.as_ptr(),
+                2,
+                1,
+                out.as_mut_ptr(),
+                out.len() as c_int,
+            );
+            assert_eq!(count, 3);
+            assert_eq!(bms_totvert(bm), 5);
+            assert_eq!(bms_totedge(bm), 3);
+
+            let htypes = [out[0], out[1], out[2]].map(|h| bms_elem_htype(h.cast()));
+            assert_eq!(htypes, [BM_VERT, BM_EDGE, BM_EDGE]);
+            let mut co = [0.0f32; 3];
+            bms_vert_co(out[0].cast(), co.as_mut_ptr());
+            assert_eq!(co, [1.0, 0.0, 0.0]);
+
+            bms_mesh_free(bm);
+        }
+    }
+
+    #[test]
+    fn subdivide_core_percents_out_places_cuts_and_captures_slots() {
+        unsafe {
+            let bm = bms_mesh_create();
+            assert!(!bm.is_null());
+
+            let coords: [[f32; 3]; 4] = [
+                [0.0, 0.0, 0.0],
+                [4.0, 0.0, 0.0],
+                [4.0, 4.0, 0.0],
+                [0.0, 4.0, 0.0],
+            ];
+            let verts = coords.map(|co| bms_vert_create(bm, co.as_ptr()));
+            let face = bms_face_create_verts(bm, verts.as_ptr(), 4, true);
+            assert!(!face.is_null());
+
+            // Cut two opposite edges; only the first has a position.
+            let placed = bms_edge_exists(verts[0], verts[1]);
+            let midpoint = bms_edge_exists(verts[2], verts[3]);
+            let mut first: *mut BMVert = core::ptr::null_mut();
+            let mut second: *mut BMVert = core::ptr::null_mut();
+            bms_edge_verts(placed, &mut first, &mut second);
+            let expected_x = if first == verts[0] { 1.0 } else { 3.0 };
+
+            let mut edges = [placed, midpoint];
+            let mut percent_edges = [placed];
+            let percents = [0.25f32];
+            let mut split = [core::ptr::null_mut::<BMHeader>(); 16];
+            let (mut split_len, mut inner_len, mut geom_len) = (0, 0, 0);
+            let rc = bms_subdivide_core_percents_out(
+                bm,
+                edges.as_mut_ptr(),
+                edges.len() as c_int,
+                percent_edges.as_mut_ptr(),
+                percents.as_ptr(),
+                1,
+                1, // cuts
+                0.0,
+                BMS_SUBD_FALLOFF_SMOOTH,
+                false,
+                0.0,
+                0.0,
+                0,
+                BMS_SUBD_CORNER_INNERVERT,
+                false,
+                false,
+                false,
+                false,
+                split.as_mut_ptr(),
+                split.len() as c_int,
+                &mut split_len,
+                core::ptr::null_mut(),
+                0,
+                &mut inner_len,
+                core::ptr::null_mut(),
+                0,
+                &mut geom_len,
+            );
+            assert_eq!(rc, 0);
+            assert_eq!(bms_totface(bm), 2);
+
+            // Two new verts lead the split slot, then four edge segments.
+            assert_eq!(split_len, 6);
+            assert!(inner_len > 0 && geom_len > split_len);
+            let mut cut_points = [split[0], split[1]].map(|h| {
+                let mut co = [0.0f32; 3];
+                bms_vert_co(h.cast(), co.as_mut_ptr());
+                co
+            });
+            cut_points.sort_by(|a, b| a[1].total_cmp(&b[1]));
+            assert_eq!(cut_points, [[expected_x, 0.0, 0.0], [2.0, 4.0, 0.0]]);
 
             bms_mesh_free(bm);
         }

@@ -5123,26 +5123,49 @@ extern "C"
         return true;
     }
 
-    int bms_subdivide_core_out(BMesh *bm,
-                               BMEdge **edges, int edges_len,
-                               int cuts,
-                               float smooth,
-                               int smooth_falloff,
-                               bool use_smooth_even,
-                               float fractal,
-                               float along_normal,
-                               int seed,
-                               int quad_corner_type,
-                               bool use_grid_fill,
-                               bool use_single_edge,
-                               bool use_only_quads,
-                               bool use_sphere,
-                               BMHeader **out_split, int out_split_cap,
-                               int *r_split_len,
-                               BMHeader **out_inner, int out_inner_cap,
-                               int *r_inner_len,
-                               BMHeader **out_geom, int out_geom_cap,
-                               int *r_geom_len)
+    /* A caller's (pointer, length) array: a null pointer goes only with a
+     * length of zero. */
+    static bool bms_array_arg_ok(const void *buf, int len)
+    {
+        return len >= 0 && (buf != nullptr || len == 0);
+    }
+
+    /* Fill the operator's `edge_percents` mapping slot from two parallel
+     * arrays. */
+    static void bms_edge_percents_insert(BMOperator *op,
+                                         BMEdge **percent_edges,
+                                         const float *percents, int percents_len)
+    {
+        BMOpSlot *slot = BMO_slot_get(op->slots_in, "edge_percents");
+        for (int i = 0; i < percents_len; i++)
+        {
+            BMO_slot_map_float_insert(op, slot, percent_edges[i], percents[i]);
+        }
+    }
+
+    /* Shared body of the capturing `subdivide_edges` entry points. */
+    static int bms_subdivide_capture(BMesh *bm,
+                                     BMEdge **edges, int edges_len,
+                                     BMEdge **percent_edges,
+                                     const float *percents, int percents_len,
+                                     int cuts,
+                                     float smooth,
+                                     int smooth_falloff,
+                                     bool use_smooth_even,
+                                     float fractal,
+                                     float along_normal,
+                                     int seed,
+                                     int quad_corner_type,
+                                     bool use_grid_fill,
+                                     bool use_single_edge,
+                                     bool use_only_quads,
+                                     bool use_sphere,
+                                     BMHeader **out_split, int out_split_cap,
+                                     int *r_split_len,
+                                     BMHeader **out_inner, int out_inner_cap,
+                                     int *r_inner_len,
+                                     BMHeader **out_geom, int out_geom_cap,
+                                     int *r_geom_len)
     {
         BMOperator op;
         if (!BMO_op_initf(bm,
@@ -5171,6 +5194,8 @@ extern "C"
         {
             return -1;
         }
+        bms_edge_percents_insert(&op, percent_edges, percents, percents_len);
+
         BMO_op_exec(bm, &op);
 
         BMOpSlot *split_slot = BMO_slot_get(op.slots_out, "geom_split.out");
@@ -5214,6 +5239,81 @@ extern "C"
 
         BMO_op_finish(bm, &op);
         return 0;
+    }
+
+    int bms_subdivide_core_out(BMesh *bm,
+                               BMEdge **edges, int edges_len,
+                               int cuts,
+                               float smooth,
+                               int smooth_falloff,
+                               bool use_smooth_even,
+                               float fractal,
+                               float along_normal,
+                               int seed,
+                               int quad_corner_type,
+                               bool use_grid_fill,
+                               bool use_single_edge,
+                               bool use_only_quads,
+                               bool use_sphere,
+                               BMHeader **out_split, int out_split_cap,
+                               int *r_split_len,
+                               BMHeader **out_inner, int out_inner_cap,
+                               int *r_inner_len,
+                               BMHeader **out_geom, int out_geom_cap,
+                               int *r_geom_len)
+    {
+        return bms_subdivide_capture(bm, edges, edges_len,
+                                     nullptr, nullptr, 0,
+                                     cuts, smooth, smooth_falloff,
+                                     use_smooth_even, fractal, along_normal,
+                                     seed, quad_corner_type, use_grid_fill,
+                                     use_single_edge, use_only_quads, use_sphere,
+                                     out_split, out_split_cap, r_split_len,
+                                     out_inner, out_inner_cap, r_inner_len,
+                                     out_geom, out_geom_cap, r_geom_len);
+    }
+
+    int bms_subdivide_core_percents_out(BMesh *bm,
+                                        BMEdge **edges, int edges_len,
+                                        BMEdge **percent_edges,
+                                        const float *percents, int percents_len,
+                                        int cuts,
+                                        float smooth,
+                                        int smooth_falloff,
+                                        bool use_smooth_even,
+                                        float fractal,
+                                        float along_normal,
+                                        int seed,
+                                        int quad_corner_type,
+                                        bool use_grid_fill,
+                                        bool use_single_edge,
+                                        bool use_only_quads,
+                                        bool use_sphere,
+                                        BMHeader **out_split, int out_split_cap,
+                                        int *r_split_len,
+                                        BMHeader **out_inner, int out_inner_cap,
+                                        int *r_inner_len,
+                                        BMHeader **out_geom, int out_geom_cap,
+                                        int *r_geom_len)
+    {
+        if (!bms_array_arg_ok(edges, edges_len) ||
+            !bms_array_arg_ok(percent_edges, percents_len) ||
+            !bms_array_arg_ok(percents, percents_len) ||
+            !bms_array_arg_ok(out_split, out_split_cap) ||
+            !bms_array_arg_ok(out_inner, out_inner_cap) ||
+            !bms_array_arg_ok(out_geom, out_geom_cap))
+        {
+            return -1;
+        }
+        return bms_subdivide_capture(bm, edges, edges_len,
+                                     percent_edges, percents, percents_len,
+                                     cuts, smooth, smooth_falloff,
+                                     use_smooth_even, fractal, along_normal,
+                                     seed, quad_corner_type, use_grid_fill,
+                                     use_single_edge, use_only_quads, use_sphere,
+                                     out_split, out_split_cap, r_split_len,
+                                     out_inner, out_inner_cap, r_inner_len,
+                                     out_geom, out_geom_cap, r_geom_len);
     }
 
     /* ---- Subdivide edge-ring (BMesh operator: subdivide_edgering) ---- */
@@ -5309,6 +5409,42 @@ extern "C"
         BMO_op_exec(bm, &op);
         BMO_op_finish(bm, &op);
         return true;
+    }
+
+    int bms_bisect_edges_percents_out(BMesh *bm,
+                                      BMEdge **edges, int edges_len,
+                                      BMEdge **percent_edges,
+                                      const float *percents, int percents_len,
+                                      int cuts,
+                                      BMHeader **out_buf, int out_cap)
+    {
+        if (!bms_array_arg_ok(edges, edges_len) ||
+            !bms_array_arg_ok(percent_edges, percents_len) ||
+            !bms_array_arg_ok(percents, percents_len) ||
+            !bms_array_arg_ok(out_buf, out_cap))
+        {
+            return -1;
+        }
+
+        BMOperator op;
+        if (!BMO_op_initf(bm,
+                          &op,
+                          BMO_FLAG_DEFAULTS,
+                          "bisect_edges edges=%eb cuts=%i",
+                          reinterpret_cast<BMHeader **>(edges),
+                          edges_len,
+                          cuts))
+        {
+            return -1;
+        }
+        bms_edge_percents_insert(&op, percent_edges, percents, percents_len);
+
+        BMO_op_exec(bm, &op);
+
+        const int n = bms_copy_slot_out(&op, "geom_split.out", BM_ALL_NOLOOP,
+                                        reinterpret_cast<void **>(out_buf), out_cap);
+        BMO_op_finish(bm, &op);
+        return n;
     }
 
     /* ---- Collapse (BMesh operator: collapse) ---- */
