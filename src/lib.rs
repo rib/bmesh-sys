@@ -4169,8 +4169,13 @@ pub enum CdType {
     Float = 10,
     /// `CD_PROP_INT32`
     Int32 = 11,
+    /// `CD_PROP_STRING` — a byte string of at most [`BMS_STRING_CAP`] bytes
+    /// with its length stored beside it, 256 bytes per element.
+    String = 12,
     /// `CD_PROP_BYTE_COLOR` — 4× `u8` (r, g, b, a), 4 bytes per element.
     ByteColor = 17,
+    /// `CD_PROP_INT8` — one `i8`.
+    Int8 = 45,
     /// `CD_PROP_COLOR` — 4× `f32`.
     Color = 47,
     /// `CD_PROP_FLOAT3`
@@ -4202,6 +4207,10 @@ impl BmsDomain {
 /// (Blender's `MAX_CUSTOMDATA_LAYER_NAME`). Pass a buffer this size to
 /// [`bms_layer_info`] to never truncate.
 pub const BMS_LAYER_NAME_CAP: usize = 68;
+
+/// Longest value, in bytes, that a `CD_PROP_STRING` layer holds per element.
+/// Pass a buffer this size to [`bms_elem_get_string`] to never truncate.
+pub const BMS_STRING_CAP: usize = 255;
 
 /// Classification of the `eCustomDataType` codes reported by
 /// [`bms_layer_info`].
@@ -4390,6 +4399,50 @@ unsafe extern "C" {
     /// use [`bms_elem_set_float4`] on one, as its 16-byte store would overrun
     /// the slot by 12 bytes into the neighbouring layer.
     pub fn bms_elem_set_byte_color(elem: *mut std::ffi::c_void, offset: c_int, value: *const u8);
+
+    /// Read the one-byte `CD_PROP_INT8` value at `offset` on any BM element.
+    /// `out` must be valid for one `i8`.
+    pub fn bms_elem_get_int8(elem: *mut std::ffi::c_void, offset: c_int, out: *mut i8);
+
+    /// Write the one-byte `CD_PROP_INT8` value at `offset` on any BM element.
+    ///
+    /// A `CD_PROP_INT8` slot is **one byte**; do not use [`bms_elem_set_int`]
+    /// on one, as the four-byte store would overrun into the neighbouring
+    /// layer's slot.
+    pub fn bms_elem_set_int8(elem: *mut std::ffi::c_void, offset: c_int, value: i8);
+
+    /// Read the `CD_PROP_STRING` value at `offset` on any BM element.
+    ///
+    /// Copies the first `min(length, out_cap)` bytes to `out` and returns the
+    /// stored length (`0..=`[`BMS_STRING_CAP`]), so a return value greater
+    /// than `out_cap` signals truncation. No NUL terminator is written, and
+    /// bytes of `out` past the copied ones are left untouched. `out` must be
+    /// valid for `out_cap` bytes, or may be null when `out_cap` is 0 to obtain
+    /// just the length. A negative `out_cap` is treated as 0.
+    pub fn bms_elem_get_string(
+        elem: *mut std::ffi::c_void,
+        offset: c_int,
+        out: *mut u8,
+        out_cap: c_int,
+    ) -> c_int;
+
+    /// Write the `CD_PROP_STRING` value at `offset` on any BM element.
+    ///
+    /// The property keeps its length beside the bytes, so the value needs no
+    /// NUL terminator and may contain NULs; no encoding is implied. Stores the
+    /// first `min(len, `[`BMS_STRING_CAP`]`)` bytes of `value` and returns
+    /// that count, which is also the stored length: a value that is too long
+    /// is cut at the byte limit (possibly inside a multi-byte character), and
+    /// a return value less than `len` signals it. Bytes of the slot past the
+    /// new length keep their old contents, which [`bms_elem_get_string`] never
+    /// returns. `value` must be valid for `len` bytes and must not overlap the
+    /// slot; it may be null when `len` is 0. A negative `len` is treated as 0.
+    pub fn bms_elem_set_string(
+        elem: *mut std::ffi::c_void,
+        offset: c_int,
+        value: *const u8,
+        len: c_int,
+    ) -> c_int;
 
     /// Read every element-of-`domain`'s `CD_PROP_BYTE_COLOR` value at
     /// `offset` into a flat byte buffer, in the same iteration order as

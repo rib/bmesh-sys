@@ -1326,6 +1326,46 @@ extern "C"
         p[3] = in[3];
     }
 
+    /* `CD_PROP_INT8` slots are one signed byte wide. `signed char` is spelled
+     * out because plain `char` is unsigned in this build. */
+    void bms_elem_get_int8(void *elem, int offset, signed char *out)
+    {
+        *out = static_cast<const blender::MInt8Property *>(bms_elem_cd_ptr(elem, offset))->i;
+    }
+
+    void bms_elem_set_int8(void *elem, int offset, signed char value)
+    {
+        static_cast<blender::MInt8Property *>(bms_elem_cd_ptr(elem, offset))->i = value;
+    }
+
+    /* `CD_PROP_STRING` slots are a fixed byte buffer plus a one-byte length,
+     * with no terminator. The length must be read back as unsigned: it runs up
+     * to the full buffer size, 255. */
+    static_assert(sizeof(blender::MStringProperty::s) == 255);
+
+    int bms_elem_get_string(void *elem, int offset, unsigned char *out, int out_cap)
+    {
+        const blender::MStringProperty *prop =
+            static_cast<const blender::MStringProperty *>(bms_elem_cd_ptr(elem, offset));
+        const int len = static_cast<unsigned char>(prop->s_len);
+        const int n = len < out_cap ? len : out_cap;
+        if (n > 0)
+            memcpy(out, prop->s, size_t(n));
+        return len;
+    }
+
+    int bms_elem_set_string(void *elem, int offset, const unsigned char *value, int len)
+    {
+        blender::MStringProperty *prop =
+            static_cast<blender::MStringProperty *>(bms_elem_cd_ptr(elem, offset));
+        const int cap = int(sizeof(prop->s));
+        const int n = len < 0 ? 0 : (len < cap ? len : cap);
+        if (n > 0)
+            memcpy(prop->s, value, size_t(n));
+        prop->s_len = static_cast<char>(n);
+        return n;
+    }
+
     /* ---- Bulk CD layer read-back ---- */
     /*
      * `bms_layer_read_floats` / `bms_layer_read_ints` walk every element of

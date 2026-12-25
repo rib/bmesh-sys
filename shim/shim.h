@@ -3011,6 +3011,27 @@ extern "C"
     void bms_elem_get_byte_color(void *elem, int offset, unsigned char out[4]);
     void bms_elem_set_byte_color(void *elem, int offset, const unsigned char in[4]);
 
+    /* Signed-byte accessors, for `CD_PROP_INT8` layers. The slot is one byte
+     * wide, so do NOT use the int accessors on one: a four-byte write would
+     * run past it into the neighbouring layer's slot. */
+    void bms_elem_get_int8(void *elem, int offset, signed char *out);
+    void bms_elem_set_int8(void *elem, int offset, signed char value);
+
+    /* Byte-string accessors, for `CD_PROP_STRING` layers. The slot is a fixed
+     * 255-byte buffer followed by a one-byte length. The bytes carry no
+     * encoding and no NUL terminator, and may themselves include NULs.
+     *
+     * The getter copies the first min(length, out_cap) bytes to `out` and
+     * returns the stored length (0..255), so a result above `out_cap` signals
+     * truncation. `out` may be null when `out_cap` is 0.
+     *
+     * The setter stores the first min(len, 255) bytes of `value`, records that
+     * count as the length and returns it, so a result below `len` signals
+     * truncation. Buffer bytes past the new length keep their old contents.
+     * `value` may be null when `len` is 0. */
+    int bms_elem_get_string(void *elem, int offset, unsigned char *out, int out_cap);
+    int bms_elem_set_string(void *elem, int offset, const unsigned char *value, int len);
+
     /* Iterate every element of `domain` in `BM_ITER_MESH` order and write
      * the layer's value at `offset` into a flat output buffer.
      *
