@@ -4781,6 +4781,15 @@ unsafe extern "C" {
     pub fn bms_mem_in_use() -> usize;
 }
 
+// ---- Build configuration ----
+
+unsafe extern "C" {
+    /// Whether the C++ library was compiled with its assertions. Reports the
+    /// C++ build, not this crate's own `debug_assertions` setting. Takes no
+    /// pointers and touches no state, so it may be called at any time.
+    pub fn bms_assertions_enabled() -> bool;
+}
+
 pub mod owned;
 
 #[cfg(test)]

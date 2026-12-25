@@ -167,6 +167,7 @@ Set in [`build.rs`](build.rs):
 - **`WITH_GMP` undefined** — the same presence check: defining `WITH_GMP=0` would *enable* the gated code, so it stays undefined.
 - **`WITH_BULLET` defined** — admits the `convex_hull` operator. All four `#ifdef WITH_BULLET` sites in the vendored tree belong to that one feature (two bracket the operator body in `bmo_hull.cc`, two gate its op-def and its entry in the registration table in `bmesh_opdefines.cc`), so defining it exposes precisely `convex_hull` and nothing else.
 - **`BT_USE_DOUBLE_PRECISION`** — the hull engine's scalar posture. Its C-API glue is written against a double-precision scalar, which is also how the engine is configured upstream; this selects the generic (non-SIMD) code paths in the vendored math headers. A compile-time define, not a dependency.
+- **`NDEBUG` defined in release builds only** — cargo's `release` and `bench` profiles, and profiles that inherit from them, leave the vendored assertions out, as a release build of Blender does; `dev` and `test` builds keep them. `bms_assertions_enabled()` reports which way the library was compiled.
 - **`-include shim/clog_stubs.h`** — force-includes the CLG_LOG macro stubs into every TU.
 
 ## Stubs in `shim/misc_stubs.cc`

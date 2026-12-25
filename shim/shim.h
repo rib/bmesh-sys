@@ -3558,6 +3558,12 @@ extern "C"
      * (MEM_get_memory_in_use). */
     size_t bms_mem_in_use(void);
 
+    /* ---- Build configuration ---- */
+
+    /* Whether the C++ library was compiled with its assertions (BLI_assert,
+     * BM_CHECK_ELEMENT and the other checks that NDEBUG removes). */
+    bool bms_assertions_enabled(void);
+
 #ifdef __cplusplus
 }
 #endif

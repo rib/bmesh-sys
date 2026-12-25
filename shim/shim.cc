@@ -7324,4 +7324,17 @@ extern "C"
         return MEM_get_memory_in_use();
     }
 
+    /* ---- Build configuration ---- */
+
+    /* Every source of the library is compiled with the same defines, so what
+     * the preprocessor sees here holds for the vendored sources too. */
+    bool bms_assertions_enabled(void)
+    {
+#ifdef NDEBUG
+        return false;
+#else
+        return true;
+#endif
+    }
+
 } /* extern "C" */

@@ -111,6 +111,16 @@ fn main() {
         b.define("HAVE_MALLOC_STATS_H", None);
     }
 
+    // The vendored assertions are compiled in unless NDEBUG is defined, and
+    // cc-rs does not define it for an optimised build. A release build of
+    // Blender leaves them out, and they cost a large share of the time of some
+    // operations, so leave them out of ours too. Debug builds keep them: they
+    // report bad input. Cargo sets PROFILE to `release` for `bench` and for
+    // custom profiles that inherit from either.
+    if std::env::var("PROFILE").as_deref() == Ok("release") {
+        b.define("NDEBUG", None);
+    }
+
     // Explicit compile list. Many BLI headers `#include "intern/foo_inline.cc"`
     // so vendor/blenlib/intern/ holds .cc files we do NOT want compiled as
     // their own translation units. Keep the list curated.
