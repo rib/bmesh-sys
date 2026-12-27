@@ -3192,6 +3192,51 @@ extern "C"
                                             false, out_buf, out_cap);
     }
 
+    /*
+     * As bms_inset_individual_out, but the caller's array is copied into the
+     * `faces` slot through %eb, so its order is kept and hidden faces are not
+     * dropped. The operator tags its own input faces, so none are tagged here.
+     */
+    int bms_inset_individual_list(BMesh *bm,
+                                  BMFace **faces, int faces_len,
+                                  bool use_even_offset,
+                                  bool use_interpolate,
+                                  bool use_relative_offset,
+                                  float thickness,
+                                  float depth,
+                                  BMFace **out_buf, int out_cap)
+    {
+        BMIter it;
+        BMFace *f;
+        BM_ITER_MESH(f, &it, bm, BM_FACES_OF_MESH)
+        {
+            BM_face_normal_update(f);
+        }
+
+        BMOperator op;
+        if (!BMO_op_initf(bm,
+                          &op,
+                          BMO_FLAG_DEFAULTS,
+                          "inset_individual faces=%eb "
+                          "use_even_offset=%b use_interpolate=%b "
+                          "use_relative_offset=%b thickness=%f depth=%f",
+                          reinterpret_cast<BMHeader **>(faces),
+                          faces_len,
+                          use_even_offset,
+                          use_interpolate,
+                          use_relative_offset,
+                          double(thickness),
+                          double(depth)))
+        {
+            return -1;
+        }
+        BMO_op_exec(bm, &op);
+        const int out_count = bms_copy_slot_out(
+            &op, "faces.out", BM_FACE, reinterpret_cast<void **>(out_buf), out_cap);
+        BMO_op_finish(bm, &op);
+        return out_count;
+    }
+
     /* ---- Bevel (BMesh operator: bevel) ---- */
     /*
      * The bevel operator is driven through its BMOP slot form (no public

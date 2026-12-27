@@ -1213,6 +1213,36 @@ unsafe extern "C" {
         out_cap: c_int,
     ) -> c_int;
 
+    /// Explicit-list variant of [`bms_inset_individual_out`], with identical
+    /// parameters, output and return value.
+    ///
+    /// The operator's input slot is filled straight from `faces`, in array
+    /// order, rather than from a tag selection. Hidden faces in the array are
+    /// therefore inset too, where [`bms_inset_individual_out`] skips them, and
+    /// faces are inset in array order rather than mesh order. A face listed
+    /// more than once is inset once per entry. `out_buf` is still filled in
+    /// mesh iteration order, not grouped by input face.
+    ///
+    /// As in [`bms_inset_individual_out`], every face normal in the mesh is
+    /// recomputed before the operator runs, hidden faces included.
+    ///
+    /// # Safety
+    ///
+    /// Same requirements as [`bms_inset_individual_out`]. `faces` may be null
+    /// only when `faces_len == 0`.
+    pub fn bms_inset_individual_list(
+        bm: *mut BMesh,
+        faces: *mut *mut BMFace,
+        faces_len: c_int,
+        use_even_offset: bool,
+        use_interpolate: bool,
+        use_relative_offset: bool,
+        thickness: f32,
+        depth: f32,
+        out_buf: *mut *mut BMFace,
+        out_cap: c_int,
+    ) -> c_int;
+
     /// Bevel the supplied verts / edges / faces via BMesh's `bevel` BMOP.
     ///
     /// `geom` is a mixed element buffer of `*mut BMVert` / `*mut BMEdge` /

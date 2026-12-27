@@ -753,6 +753,30 @@ extern "C"
                                                 float depth,
                                                 BMFace **out_buf, int out_cap);
 
+    /* Explicit-list variant of `bms_inset_individual_out`, with identical
+     * parameters, output and return value. The operator's `faces` input slot
+     * is filled straight from the caller's array (`%eb`), in array order,
+     * instead of from a header-flag selection. Two things follow:
+     *   - Hidden faces in the array are inset like any other; the header-flag
+     *     route skips them.
+     *   - Faces are inset in array order rather than mesh order. A face listed
+     *     more than once is inset once per entry.
+     * `out_buf` is still filled in mesh iteration order, not grouped by input
+     * face.
+     *
+     * As in `bms_inset_individual_out`, every face normal in the mesh is
+     * recomputed before the operator runs, hidden faces included.
+     *
+     * `faces` may be null only when `faces_len` is zero. */
+    int bms_inset_individual_list(BMesh *bm,
+                                  BMFace **faces, int faces_len,
+                                  bool use_even_offset,
+                                  bool use_interpolate,
+                                  bool use_relative_offset,
+                                  float thickness,
+                                  float depth,
+                                  BMFace **out_buf, int out_cap);
+
     /* Bevel the supplied vertices / edges / faces via BMesh's `bevel`
      * operator. `geom` is a mixed element buffer of BMVert* / BMEdge* /
      * BMFace* (type-erased to BMHeader*) of length `geom_len`, filled into
