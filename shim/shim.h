@@ -72,6 +72,14 @@ extern "C"
     short bms_face_get_mat_nr(const BMFace *f);
     void bms_face_set_mat_nr(BMFace *f, short mat_nr);
 
+    /* Read / overwrite a face's stored normal (`f->no`). The setter writes
+     * the three floats verbatim: they are not normalised, a zero vector is
+     * accepted, and no vertex normal is touched. The value lasts until
+     * something recomputes the face's normal, which includes every operator
+     * that refreshes normals when it completes. */
+    void bms_face_no(const BMFace *f, float out[3]);
+    void bms_face_no_set(BMFace *f, const float no[3]);
+
     /* Element deletion. */
     void bms_vert_kill(BMesh *bm, BMVert *v);
     void bms_edge_kill(BMesh *bm, BMEdge *e);
@@ -1019,6 +1027,40 @@ extern "C"
                             bool use_verts,
                             bool use_face_split,
                             float angle_threshold);
+
+    /* Capturing variant of `bms_dissolve_edges`.
+     *
+     * Runs the same `dissolve_edges` BMOP with the same parameters and
+     * additionally copies the operator's `region.out` face slot into the
+     * caller-supplied buffer `out_buf` of capacity `out_cap` face slots.
+     *
+     * The slot is reported exactly as the operator leaves it. The operator
+     * declares `region.out`, but the vendored implementation contains no
+     * code that fills it, so a count of zero is expected even when faces
+     * were merged; it does not mean that nothing was dissolved.
+     *
+     * Return value:
+     *   -1  on operator init failure (matches the `false` return of the
+     *       non-capturing variant).
+     *   >= 0 on success: the *total* number of faces in the slot. Up to
+     *       `min(total, out_cap)` pointers are written to `out_buf` (in the
+     *       slot's order). If the returned count exceeds `out_cap`, the
+     *       buffer was undersized.
+     *
+     * The slot is read after the operator has run and BMesh does not promise
+     * that a face listed there is still alive. Treat a returned pointer as an
+     * identity only: compare it with the mesh's current faces, and
+     * dereference it or pass it to another function only once it has been
+     * found among them.
+     *
+     * `out_buf` may be null only when `out_cap` is zero; in that case the
+     * function still runs the operator and returns the slot's count. */
+    int bms_dissolve_edges_out(BMesh *bm,
+                               BMEdge **edges, int edges_len,
+                               bool use_verts,
+                               bool use_face_split,
+                               float angle_threshold,
+                               BMFace **out_buf, int out_cap);
 
     /* Invoke BMesh's `offset_edgeloops` operator on the supplied edge set,
      * inserting a parallel edge loop on each flanked side of the input
@@ -2805,6 +2847,37 @@ extern "C"
     int bms_connect_verts_concave_out(BMesh *bm,
                                       BMFace **faces, int faces_len,
                                       BMEdge **out_buf, int out_cap);
+
+    /* As `bms_connect_verts_concave_out`, but captures both of the
+     * operator's output slots:
+     *
+     *   - `edges.out` -> `out_edges` (the surviving divider edges).
+     *   - `faces.out` -> `out_faces` (the surviving pieces of every face that
+     *                                 was cut; a piece may reuse the input
+     *                                 face's own pointer).
+     *
+     * Both slots list elements in the mesh's element iteration order, not
+     * grouped per input face, and both are empty when no face was cut.
+     *
+     * For each slot, up to `min(slot_len, cap)` pointers are written to the
+     * buffer and the total `slot_len` is reported through the matching
+     * `r_*_len` out-param (which may be null). A reported length greater than
+     * its cap signals the buffer was undersized. Either buffer may be null
+     * only when its cap is zero (size-probing mode).
+     *
+     * The operator fills both slots from the live mesh after its last
+     * deletion, so every returned pointer is live on return and stays valid
+     * until its element is next deleted. The input pointers carry no such
+     * guarantee: cutting a face can delete it, so an input face may be used
+     * afterwards only if it is known to be alive, for instance because it is
+     * listed in the complete `faces.out`.
+     *
+     * Returns 0 on success, or -1 if BMO_op_initf rejected the input, in
+     * which case no buffer or out-param is written. */
+    int bms_connect_verts_concave_geom_out(BMesh *bm,
+                                           BMFace **faces, int faces_len,
+                                           BMEdge **out_edges, int out_edges_cap, int *r_edges_len,
+                                           BMFace **out_faces, int out_faces_cap, int *r_faces_len);
 
     /* Invoke BMesh's `connect_verts_nonplanar` operator on the supplied
      * face set. Each input face whose corners deviate from a single plane

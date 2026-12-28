@@ -194,6 +194,20 @@ extern "C"
         f->mat_nr = mat_nr;
     }
 
+    /* BMFace.no is a public field; expose it directly. */
+    void bms_face_no(const BMFace *f, float out[3])
+    {
+        out[0] = f->no[0];
+        out[1] = f->no[1];
+        out[2] = f->no[2];
+    }
+    void bms_face_no_set(BMFace *f, const float no[3])
+    {
+        f->no[0] = no[0];
+        f->no[1] = no[1];
+        f->no[2] = no[2];
+    }
+
     BMEdge *bms_edge_create(BMesh *bm, BMVert *v1, BMVert *v2, bool no_double)
     {
         eBMCreateFlag flag = no_double ? BM_CREATE_NO_DOUBLE : BM_CREATE_NOP;
@@ -3762,6 +3776,42 @@ extern "C"
         return true;
     }
 
+    int bms_dissolve_edges_out(BMesh *bm,
+                               BMEdge **edges, int edges_len,
+                               bool use_verts,
+                               bool use_face_split,
+                               float angle_threshold,
+                               BMFace **out_buf, int out_cap)
+    {
+        BMOperator op;
+        if (!BMO_op_initf(bm,
+                          &op,
+                          BMO_FLAG_DEFAULTS,
+                          "dissolve_edges edges=%eb "
+                          "use_verts=%b use_face_split=%b angle_threshold=%f",
+                          reinterpret_cast<BMHeader **>(edges),
+                          edges_len,
+                          use_verts,
+                          use_face_split,
+                          double(angle_threshold)))
+        {
+            return -1;
+        }
+        BMO_op_exec(bm, &op);
+
+        BMOpSlot *slot = BMO_slot_get(op.slots_out, "region.out");
+        const int n = slot->len;
+        const int n_copy = (n < out_cap) ? n : out_cap;
+        BMFace **slot_items = reinterpret_cast<BMFace **>(slot->data.buf);
+        for (int i = 0; i < n_copy; ++i)
+        {
+            out_buf[i] = slot_items[i];
+        }
+
+        BMO_op_finish(bm, &op);
+        return n;
+    }
+
     /* Invoke BMesh's `offset_edgeloops` operator on the supplied edge set,
      * inserting a parallel edge loop on each flanked side of the input
      * edges. Driven through the BMOP slot-form (using "%eb" with a raw
@@ -5622,6 +5672,53 @@ extern "C"
 
         BMO_op_finish(bm, &op);
         return n;
+    }
+
+    int bms_connect_verts_concave_geom_out(BMesh *bm,
+                                           BMFace **faces, int faces_len,
+                                           BMEdge **out_edges, int out_edges_cap, int *r_edges_len,
+                                           BMFace **out_faces, int out_faces_cap, int *r_faces_len)
+    {
+        BMOperator op;
+        if (!BMO_op_initf(bm,
+                          &op,
+                          BMO_FLAG_DEFAULTS,
+                          "connect_verts_concave faces=%eb",
+                          reinterpret_cast<BMHeader **>(faces),
+                          faces_len))
+        {
+            return -1;
+        }
+        BMO_op_exec(bm, &op);
+
+        BMOpSlot *edges_slot = BMO_slot_get(op.slots_out, "edges.out");
+        const int edges_n = edges_slot->len;
+        const int edges_copy = (edges_n < out_edges_cap) ? edges_n : out_edges_cap;
+        BMEdge **edge_items = reinterpret_cast<BMEdge **>(edges_slot->data.buf);
+        for (int i = 0; i < edges_copy; ++i)
+        {
+            out_edges[i] = edge_items[i];
+        }
+        if (r_edges_len)
+        {
+            *r_edges_len = edges_n;
+        }
+
+        BMOpSlot *faces_slot = BMO_slot_get(op.slots_out, "faces.out");
+        const int faces_n = faces_slot->len;
+        const int faces_copy = (faces_n < out_faces_cap) ? faces_n : out_faces_cap;
+        BMFace **face_items = reinterpret_cast<BMFace **>(faces_slot->data.buf);
+        for (int i = 0; i < faces_copy; ++i)
+        {
+            out_faces[i] = face_items[i];
+        }
+        if (r_faces_len)
+        {
+            *r_faces_len = faces_n;
+        }
+
+        BMO_op_finish(bm, &op);
+        return 0;
     }
 
     /* ---- Connect verts nonplanar (BMesh operator: connect_verts_nonplanar) ---- */

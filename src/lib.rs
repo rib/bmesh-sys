@@ -316,6 +316,18 @@ unsafe extern "C" {
     /// bmesh: `f->mat_nr = mat_nr`. Writes the face's material-slot index.
     pub fn bms_face_set_mat_nr(f: *mut BMFace, mat_nr: std::os::raw::c_short);
 
+    /// Copy the face's stored normal (`f->no`) into `out` (3 floats). The
+    /// value is returned as stored, without recomputing it.
+    pub fn bms_face_no(f: *const BMFace, out: *mut f32);
+
+    /// Overwrite the face's stored normal (`f->no`) from `no` (3 floats).
+    /// `f` must be a live face. The floats are written verbatim: they are
+    /// not normalised, a zero vector is accepted, and no vertex normal is
+    /// touched. The value lasts until something recomputes the face's
+    /// normal, which includes every operator that refreshes normals when it
+    /// completes.
+    pub fn bms_face_no_set(f: *mut BMFace, no: *const f32);
+
     // High-level wrappers.
 
     /// bmesh: `BM_edge_rotate` with `check_flag = 0`.
@@ -1516,6 +1528,39 @@ unsafe extern "C" {
         use_face_split: bool,
         angle_threshold: f32,
     ) -> bool;
+
+    /// Capturing variant of [`bms_dissolve_edges`].
+    ///
+    /// Runs the same `dissolve_edges` BMOP with the same parameters and
+    /// additionally copies the operator's `region.out` face slot into the
+    /// caller-supplied buffer `out_buf` of capacity `out_cap` slots. The slot
+    /// is reported exactly as the operator leaves it. The operator declares
+    /// `region.out` but contains no code that fills it, so a count of zero is
+    /// expected even when faces were merged.
+    ///
+    /// Return value:
+    /// - `-1` on operator init failure (mirrors the `false` return of the
+    ///   non-capturing variant).
+    /// - `>= 0` on success: the *total* face count in the slot. Up to
+    ///   `min(total, out_cap)` pointers are written to `out_buf` in the
+    ///   slot's order; if `total > out_cap` the buffer was undersized.
+    ///
+    /// A face listed in the slot is not guaranteed to be alive when the slot
+    /// is read. Treat a returned pointer as an identity only: compare it with
+    /// the mesh's current faces, and dereference it or pass it to another
+    /// function only once it has been found among them.
+    ///
+    /// `out_buf` may be null only when `out_cap` is zero (size-probing mode).
+    pub fn bms_dissolve_edges_out(
+        bm: *mut BMesh,
+        edges: *mut *mut BMEdge,
+        edges_len: c_int,
+        use_verts: bool,
+        use_face_split: bool,
+        angle_threshold: f32,
+        out_buf: *mut *mut BMFace,
+        out_cap: c_int,
+    ) -> c_int;
 
     /// Invoke BMesh's `offset_edgeloops` BMOP on the supplied edge set,
     /// inserting a parallel edge loop on each flanked side of the input
@@ -2979,6 +3024,39 @@ unsafe extern "C" {
         faces_len: c_int,
         out_buf: *mut *mut BMEdge,
         out_cap: c_int,
+    ) -> c_int;
+
+    /// As [`bms_connect_verts_concave_out`], but captures both of the
+    /// operator's output slots:
+    /// - `edges.out` -> `out_edges` (the surviving divider edges).
+    /// - `faces.out` -> `out_faces` (the surviving pieces of every face that
+    ///   was cut; a piece may reuse the input face's own pointer).
+    ///
+    /// For each slot the total length is written through the matching
+    /// `r_*_len` out-param (which may be null); up to `min(len, cap)` pointers
+    /// are written to the buffer, in the mesh's element-iteration order. A
+    /// reported length greater than its cap signals truncation. Either buffer
+    /// may be null only when its cap is zero (size-probing mode). Both slots
+    /// are empty when no face was cut.
+    ///
+    /// Every returned pointer is live on return and stays valid until its
+    /// element is next deleted. The input pointers carry no such guarantee:
+    /// cutting a face can delete it, so an input face may be used afterwards
+    /// only if it is known to be alive, for instance because it is listed in
+    /// the complete `faces.out`.
+    ///
+    /// Returns `0` on success, or `-1` if the operator rejected the input, in
+    /// which case no buffer or out-param is written.
+    pub fn bms_connect_verts_concave_geom_out(
+        bm: *mut BMesh,
+        faces: *mut *mut BMFace,
+        faces_len: c_int,
+        out_edges: *mut *mut BMEdge,
+        out_edges_cap: c_int,
+        r_edges_len: *mut c_int,
+        out_faces: *mut *mut BMFace,
+        out_faces_cap: c_int,
+        r_faces_len: *mut c_int,
     ) -> c_int;
 
     /// Invoke BMesh's `connect_verts_nonplanar` BMOP on the supplied face
