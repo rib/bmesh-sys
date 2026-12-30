@@ -14,6 +14,8 @@ fn main() {
     println!("cargo:rerun-if-changed=shim/misc_stubs.cc");
     println!("cargo:rerun-if-changed=shim/clog_stubs.h");
     println!("cargo:rerun-if-changed=shim/fmt/ranges.h");
+    println!("cargo:rerun-if-changed=shim/stable_sort.h");
+    println!("cargo:rerun-if-changed=shim/stable_sort.cc");
 
     let vendor = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("vendor");
     let bmesh_core = vendor.join("bmesh/intern/bmesh_core.cc");
@@ -266,6 +268,16 @@ fn main() {
     all_files.extend(bmesh_operator_files);
     all_files.extend(bmesh_tools_files);
 
+    // Everything set so far holds for the shim too. The vendored sources get
+    // one header more, which sends their sorts to the stable one in
+    // shim/stable_sort.h. The shim says `using namespace blender`, which that
+    // header rules out.
+    let stable_sort = manifest.join("shim/stable_sort.h");
+    let mut vendored = b.clone();
+    vendored
+        .flag("-include")
+        .flag(stable_sort.to_str().expect("stable_sort path not utf8"));
+
     for f in &all_files {
         let p = vendor.join(f);
         if !p.exists() {
@@ -275,12 +287,14 @@ fn main() {
             );
             continue;
         }
-        b.file(&p);
+        vendored.file(&p);
         println!("cargo:rerun-if-changed={}", p.display());
     }
     b.file("shim/shim.cc");
     b.file("shim/inset_trace.cc");
     b.file("shim/misc_stubs.cc");
+    b.file("shim/stable_sort.cc");
+    b.objects(vendored.compile_intermediates());
 
     b.compile("bmesh_static");
 }

@@ -4889,6 +4889,27 @@ unsafe extern "C" {
     pub fn bms_mem_in_use() -> usize;
 }
 
+// ---- Sorting ----
+
+unsafe extern "C" {
+    /// Stable merge sort under the contract of C's `qsort`; the algorithm is
+    /// described in `shim/shim.h`.
+    ///
+    /// `base` must point to `count` elements of `size` bytes, or may be null
+    /// if `count` is 0. `compare` must be `Some`, must not unwind, and is
+    /// passed pointers that hold only for the call and are aligned for the
+    /// element only if `size` is a multiple of its alignment and that is at
+    /// most 16.
+    pub fn bms_stable_qsort(
+        base: *mut std::ffi::c_void,
+        count: usize,
+        size: usize,
+        compare: Option<
+            unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void) -> c_int,
+        >,
+    );
+}
+
 // ---- Build configuration ----
 
 unsafe extern "C" {

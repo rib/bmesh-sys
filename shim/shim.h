@@ -3655,6 +3655,23 @@ extern "C"
      * (MEM_get_memory_in_use). */
     size_t bms_mem_in_use(void);
 
+    /* ---- Sorting ---- */
+
+    /* Sort `count` elements of `size` bytes in place, under the contract of
+     * the C library's `qsort`. The vendored sources call this in its place.
+     *
+     * The algorithm is fixed: split at `count / 2`, sort the halves, and merge
+     * them taking the left element when `compare` answers `<= 0`. Equal
+     * elements therefore keep their order. A `compare` that is not an ordering
+     * is safe, and the result follows from the same rule.
+     *
+     * The heap is used only for arrays above 2 KiB; if that allocation fails
+     * the result is the same, in quadratic time. */
+    void bms_stable_qsort(void *base,
+                          size_t count,
+                          size_t size,
+                          int (*compare)(const void *, const void *));
+
     /* ---- Build configuration ---- */
 
     /* Whether the C++ library was compiled with its assertions (BLI_assert,

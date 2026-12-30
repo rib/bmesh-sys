@@ -169,6 +169,43 @@ Set in [`build.rs`](build.rs):
 - **`BT_USE_DOUBLE_PRECISION`** — the hull engine's scalar posture. Its C-API glue is written against a double-precision scalar, which is also how the engine is configured upstream; this selects the generic (non-SIMD) code paths in the vendored math headers. A compile-time define, not a dependency.
 - **`NDEBUG` defined in release builds only** — cargo's `release` and `bench` profiles, and profiles that inherit from them, leave the vendored assertions out, as a release build of Blender does; `dev` and `test` builds keep them. `bms_assertions_enabled()` reports which way the library was compiled.
 - **`-include shim/clog_stubs.h`** — force-includes the CLG_LOG macro stubs into every TU.
+- **`-include shim/stable_sort.h`** — force-included into the vendored TUs only. See [Sorting](#sorting).
+
+## Sorting
+
+The vendored sources do not use the host's sorts. Every `qsort`, `std::sort` and `std::ranges::sort` they call goes to one merge sort kept in this crate, [`shim/stable_sort.h`](shim/stable_sort.h) and [`shim/stable_sort.cc`](shim/stable_sort.cc). It splits at `n / 2`, sorts the halves, and merges them taking the left element unless the comparison puts the right one first, so equal elements keep their order.
+
+**Why.** Neither `qsort` nor `std::sort` defines the order of equal elements, and the libraries differ: GNU libc merges, Apple's does not, and each C++ library has its own `std::sort`. One comparison, the custom profile's, is not even an ordering, so there the whole ranking depends on the algorithm. With one sort the same input gives the same mesh on every host.
+
+**What is replaced.**
+
+| Call | Sorts | Equal keys |
+|---|---|---|
+| `qsort`, `bmesh/intern/bmesh_polygon_edgenet.cc` (two) | the edges at a fork by angle; groups of connected edges by lowest corner | possible |
+| `qsort`, `bmesh/operators/bmo_triangulate.cc` | corner normals by length, to seed the fill's normal | common |
+| `qsort`, `blenlib/intern/scanfill.cc` | fill vertices by 2D position | where vertices coincide in 2D |
+| `qsort`, `blenlib/intern/polyfill_2d_beautify.cc` | half-edges by their two vertices | never: the index breaks the tie |
+| `qsort`, `blenkernel/intern/curveprofile.cc` | profile segments by curvature | common; the comparison is not an ordering |
+| `std::sort`, `bmesh/operators/bmo_connect_concave.cc` | diagonals by kind, then length | common |
+| `std::sort`, `bmesh/tools/bmesh_bisect_plane.cc` | vertices on the plane by distance across the face | where they coincide in that direction |
+| `std::sort`, `bmesh/tools/bmesh_region_match.cc` | the faces around an edge by corner count | common |
+| `std::sort`, `blenlib/intern/convexhull_2d.cc` | point indices by position | where points coincide |
+| `std::ranges::sort`, `bmesh/intern/bmesh_construct.cc` | vertices by angle around their centre | possible |
+| `std::ranges::sort`, `bmesh/intern/bmesh_core.cc` | a vertex's corners by face size | common |
+| `std::ranges::sort`, `bmesh/tools/bmesh_intersect.cc` (two) | the vertices cut into an edge by distance; ray hit depths | possible; not visible for the depths |
+
+**What is not.** Eigen keeps `std::sort`: it orders the row indices of a sparse column, plain integers whose ties cannot be told apart. The list sorts (`BLI_listbase_sort`, `BLI_linklist_sort`) and the partition in `BLI_kdopbvh.cc` are Blender's own code, and `btConvexHullComputer.cpp` sorts with the hull engine's own `quickSort`; all are vendored, so the same on every host. The two `qsort` calls in `BLI_kdtree.hh` would be redirected, but nothing compiled uses them. Vendored files that `build.rs` does not compile (`delaunay_2d.cc`, `boxpack_2d.cc`, `mesh_intersect.cc` and others) also sort, and no compiled code reaches them. `bsearch`, in `scanfill.cc`, is a search and stays the library's; which of several equal elements it finds is also up to the library.
+
+**How.** `build.rs` force-includes the header into the vendored sources, and no vendored file changes. There is no macro. The vendored code sits inside `namespace blender`, and the header declares a `qsort` and a nested `std` there, which name lookup finds before the global ones; everything else in `std` is passed through. System headers and Eigen are outside that namespace and keep the library's sorts. That covers `qsort`, `std::qsort`, `std::sort` and `std::ranges::sort` as called inside the namespace. A form of those the header does not provide, such as a projection, fails to compile there, and so do `nth_element` and `partial_sort` from `std` or `std::ranges`. Nothing catches a call written `::qsort` or `::std::sort`, a call outside `namespace blender`, or any other library algorithm that leaves equal elements in no defined order. So the built archive is checked after re-vendoring: see [Re-vendoring & audit](#re-vendoring--audit).
+
+**Where the result can differ from Blender's on the same host.**
+
+- *GNU libc:* not through `qsort`, whose merge makes the same comparisons (checked with 2.44).
+- *Any other C library:* through `qsort`, where keys tie, and for a custom profile even where they do not. Apple's departs from the merge from 8 elements up.
+- *Any host:* through `std::sort` and `std::ranges::sort`, where keys tie. The GNU C++ library keeps equal elements in order up to 16 elements and may not beyond.
+- *A key that is NaN* leaves the comparison no ordering, so the result can differ even without ties: through `std::sort` and `std::ranges::sort` on any host, and through `qsort` on any C library but GNU's.
+
+**Memory and time.** A merge goes through 1 KiB of stack, enough for an array of 2 KiB, and beyond that through one heap allocation. GNU libc's `qsort` allocates from 1 KiB, and `std::sort` never does. If the allocation fails, the merge is done in place, with the same result in quadratic time.
 
 ## Stubs in `shim/misc_stubs.cc`
 
@@ -241,6 +278,21 @@ git diff --stat -- vendor/                      # review local deltas
 cargo build -p bmesh-sys                        # native compile + archive
 cargo test -p bmesh-sys                         # smoke test the FFI
 ```
+
+Then check that no vendored source has gained a call to one of the host's sorts
+(see [Sorting](#sorting)). This lists the objects in the newest archive that
+refer to one. Run it on a debug build, where nothing is inlined away:
+
+```bash
+nm -A -C "$(ls -t $(find target/debug -name libbmesh_static.a) | head -1)" |
+  grep -E ' U _?qsort(_[rsb])?$|std::.*(introsort|introselect|heap_select|partial_sort|nth_element|__sort)' |
+  grep -oE '[A-Za-z0-9_]+\.o:' | sort | uniq -c
+```
+
+Only `linear_solver.o`, which is Eigen's, should appear. The names are those of
+the GNU and LLVM C++ libraries. For any other object, extend
+`shim/stable_sort.h` to cover the call, or name it in *Sorting* with the reason
+it is left.
 
 Because the script copies pristine upstream over `vendor/` every run, a
 non-empty `git diff` on `vendor/` is *only* ever:
