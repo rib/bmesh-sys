@@ -2090,31 +2090,35 @@ extern "C"
     }
 
     /*
-     * Runs the `extrude_face_region` operator with every input slot except
+     * Shared body of the full-slot region-extrude entries. Runs the
+     * `extrude_face_region` operator with every input slot except
      * `use_select_history` forwarded, and reads back its `geom.out` slot.
      *
-     * Face normals are refreshed first: the use_dissolve_ortho_edges post-pass
-     * reads cached face normals (f->no). The refresh is per-face, as in
-     * bms_extrude_face_region_dissolve_ortho. `geom` and `edges_exclude` are
-     * handled as in bms_extrude_face_region_geom_out; no element is killed or
-     * edited after the op. `out_buf` may be null, in which case only the count
-     * is returned.
+     * When `refresh_normals` is true every face normal is recomputed first: the
+     * use_dissolve_ortho_edges post-pass reads cached face normals (f->no). The
+     * refresh is per-face, as in bms_extrude_face_region_dissolve_ortho. When
+     * false the operator reads the face normals exactly as stored. `geom` and
+     * `edges_exclude` are handled as in bms_extrude_face_region_geom_out; no
+     * element is killed or edited after the op. `out_buf` may be null, in which
+     * case only the count is returned.
      *
      * Returns the total `geom.out` count, or -1 if BMO_op_initf rejected the
      * input.
      */
-    int bms_extrude_face_region_full(BMesh *bm,
-                                     BMHeader **geom, int geom_len,
-                                     BMEdge **edges_exclude, int edges_exclude_len,
-                                     bool use_keep_orig,
-                                     bool use_normal_flip,
-                                     bool use_normal_from_adjacent,
-                                     bool use_dissolve_ortho_edges,
-                                     bool skip_input_flip,
-                                     BMHeader **out_buf, int out_cap)
+    static int bms_extrude_face_region_full_capture(BMesh *bm,
+                                                    BMHeader **geom, int geom_len,
+                                                    BMEdge **edges_exclude, int edges_exclude_len,
+                                                    bool use_keep_orig,
+                                                    bool use_normal_flip,
+                                                    bool use_normal_from_adjacent,
+                                                    bool use_dissolve_ortho_edges,
+                                                    bool skip_input_flip,
+                                                    bool refresh_normals,
+                                                    BMHeader **out_buf, int out_cap)
     {
         using namespace blender;
 
+        if (refresh_normals)
         {
             BMFace *fn;
             BMIter nit;
@@ -2170,6 +2174,47 @@ extern "C"
 
         BMO_op_finish(bm, &op);
         return out_count;
+    }
+
+    /* Region extrude with every slot but `use_select_history` exposed; every
+     * face normal is recomputed first. See
+     * bms_extrude_face_region_full_capture. */
+    int bms_extrude_face_region_full(BMesh *bm,
+                                     BMHeader **geom, int geom_len,
+                                     BMEdge **edges_exclude, int edges_exclude_len,
+                                     bool use_keep_orig,
+                                     bool use_normal_flip,
+                                     bool use_normal_from_adjacent,
+                                     bool use_dissolve_ortho_edges,
+                                     bool skip_input_flip,
+                                     BMHeader **out_buf, int out_cap)
+    {
+        return bms_extrude_face_region_full_capture(bm, geom, geom_len,
+                                                    edges_exclude, edges_exclude_len,
+                                                    use_keep_orig, use_normal_flip,
+                                                    use_normal_from_adjacent,
+                                                    use_dissolve_ortho_edges, skip_input_flip,
+                                                    true, out_buf, out_cap);
+    }
+
+    /* As bms_extrude_face_region_full, but the operator runs on the mesh's
+     * face normals exactly as stored: no normal update precedes it. */
+    int bms_extrude_face_region_full_stored_normals(BMesh *bm,
+                                                    BMHeader **geom, int geom_len,
+                                                    BMEdge **edges_exclude, int edges_exclude_len,
+                                                    bool use_keep_orig,
+                                                    bool use_normal_flip,
+                                                    bool use_normal_from_adjacent,
+                                                    bool use_dissolve_ortho_edges,
+                                                    bool skip_input_flip,
+                                                    BMHeader **out_buf, int out_cap)
+    {
+        return bms_extrude_face_region_full_capture(bm, geom, geom_len,
+                                                    edges_exclude, edges_exclude_len,
+                                                    use_keep_orig, use_normal_flip,
+                                                    use_normal_from_adjacent,
+                                                    use_dissolve_ortho_edges, skip_input_flip,
+                                                    false, out_buf, out_cap);
     }
 
     bool bms_solidify(BMesh *bm, BMHeader **geom, int geom_len, float thickness)

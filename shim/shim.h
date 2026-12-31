@@ -431,6 +431,21 @@ extern "C"
                                      bool skip_input_flip,
                                      BMHeader **out_buf, int out_cap);
 
+    /* As `bms_extrude_face_region_full`, with identical parameters and return
+     * value, but the operator runs on the mesh's face normals exactly as
+     * stored: no normal update precedes it, so the use_dissolve_ortho_edges
+     * pass reads the caller's stored values for the faces it compares.
+     * Anything the operator itself does to normals is unchanged. */
+    int bms_extrude_face_region_full_stored_normals(BMesh *bm,
+                                                    BMHeader **geom, int geom_len,
+                                                    BMEdge **edges_exclude, int edges_exclude_len,
+                                                    bool use_keep_orig,
+                                                    bool use_normal_flip,
+                                                    bool use_normal_from_adjacent,
+                                                    bool use_dissolve_ortho_edges,
+                                                    bool skip_input_flip,
+                                                    BMHeader **out_buf, int out_cap);
+
     /* Solidify (offset) a marked face region. `geom` is a type-erased element    */
     /* buffer (%eb) of `geom_len` BMHeader* that may mix vert / edge / face       */
     /* pointers; the operator offsets the marked face region along smoothed       */

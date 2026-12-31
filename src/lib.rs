@@ -668,6 +668,34 @@ unsafe extern "C" {
         out_cap: c_int,
     ) -> c_int;
 
+    /// As [`bms_extrude_face_region_full`], with identical parameters, outputs
+    /// and return value, except that no normal update precedes the operator:
+    /// [`bms_extrude_face_region_full`] recomputes every face normal first,
+    /// whereas this entry runs the operator on the face normals exactly as
+    /// stored on `bm`. The `use_dissolve_ortho_edges` pass therefore reads
+    /// whatever the caller left there, for example through
+    /// [`bms_face_no_set`]. Whatever the operator itself does to normals is
+    /// unchanged. Callers wanting a geometrically meaningful dissolve test
+    /// must ensure the stored normals are up to date.
+    ///
+    /// # Safety
+    ///
+    /// Same requirements as [`bms_extrude_face_region_full`].
+    pub fn bms_extrude_face_region_full_stored_normals(
+        bm: *mut BMesh,
+        geom: *mut *mut BMHeader,
+        geom_len: c_int,
+        edges_exclude: *mut *mut BMEdge,
+        edges_exclude_len: c_int,
+        use_keep_orig: bool,
+        use_normal_flip: bool,
+        use_normal_from_adjacent: bool,
+        use_dissolve_ortho_edges: bool,
+        skip_input_flip: bool,
+        out_buf: *mut *mut BMHeader,
+        out_cap: c_int,
+    ) -> c_int;
+
     /// Solidifies (offsets) a marked face region.
     ///
     /// `geom` points to `geom_len` `*mut BMHeader` that may freely mix
