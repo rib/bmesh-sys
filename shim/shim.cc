@@ -889,6 +889,55 @@ extern "C"
         BM_mesh_calc_tessellation(bm, span);
     }
 
+    void bms_mesh_calc_tessellation_with_normals(BMesh *bm, BMLoop *(*out_tris)[3])
+    {
+        const int n = poly_to_tri_count(bm->totface, bm->totloop);
+        if (n <= 0) {
+            return;
+        }
+        blender::MutableSpan<std::array<BMLoop *, 3>> span(
+            reinterpret_cast<std::array<BMLoop *, 3> *>(out_tris), n);
+        BMeshCalcTessellation_Params params{};
+        params.face_normals = true;
+        BM_mesh_calc_tessellation_ex(bm, span, &params);
+    }
+
+    void bms_mesh_calc_tessellation_beauty(BMesh *bm, BMLoop *(*out_tris)[3])
+    {
+        const int n = poly_to_tri_count(bm->totface, bm->totloop);
+        if (n <= 0) {
+            return;
+        }
+        blender::MutableSpan<std::array<BMLoop *, 3>> span(
+            reinterpret_cast<std::array<BMLoop *, 3> *>(out_tris), n);
+        BM_mesh_calc_tessellation_beauty(bm, span);
+    }
+
+    int bms_face_calc_tessellation(BMFace *f,
+                                   bool use_fixed_quad,
+                                   BMLoop *(*out_tris)[3],
+                                   int out_cap)
+    {
+        if (f->len < 3) {
+            return 0;
+        }
+        const int n = f->len - 2;
+        if (out_cap <= 0) {
+            return n;
+        }
+        /* The routine always writes the whole face, so it gets its own buffers. */
+        std::vector<BMLoop *> loops(f->len);
+        std::vector<std::array<uint, 3>> tris(n);
+        BM_face_calc_tessellation(
+            f, use_fixed_quad, loops.data(), reinterpret_cast<uint(*)[3]>(tris.data()));
+        for (int i = 0; i < n && i < out_cap; ++i) {
+            for (int corner = 0; corner < 3; ++corner) {
+                out_tris[i][corner] = loops[tris[i][corner]];
+            }
+        }
+        return n;
+    }
+
     void bms_face_triangulate_with_doubles(BMesh *bm,
                                            BMFace *f,
                                            int quad_method,

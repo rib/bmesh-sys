@@ -4301,10 +4301,10 @@ unsafe extern "C" {
 
 // ---- Render-time tessellation ----
 //
-// `bms_mesh_calc_tessellation` fills a caller-allocated buffer with
+// Each `bms_mesh_calc_tessellation*` call fills a caller-allocated buffer with
 // `bms_mesh_calc_looptri_count(bm)` triples of `[*mut BMLoop; 3]`,
 // where each triple references three loops of an existing face in the
-// mesh. The mesh itself is not modified. Each face contributes
+// mesh. The mesh's topology is not modified. Each face contributes
 // `face.len - 2` consecutive triples; the per-face order matches BMesh's
 // internal iteration order (`BM_ITER_MESH(BM_FACES_OF_MESH)`).
 
@@ -4316,9 +4316,63 @@ unsafe extern "C" {
 
     /// Compute render-time looptri tessellation. `out_tris` must point to
     /// a buffer of at least `bms_mesh_calc_looptri_count(bm)` triples,
-    /// each a `[*mut BMLoop; 3]`. The buffer is overwritten in place; the
-    /// mesh is not modified.
+    /// each a `[*mut BMLoop; 3]`. The buffer is overwritten in place; no
+    /// normal is stored.
+    ///
+    /// A quad is split between its first and third corners (0-1-2, 0-2-3),
+    /// unless the other two corners lie on the same side of that diagonal;
+    /// then it is split between the second and fourth (0-1-3, 1-2-3). That
+    /// test reads positions only. An n-gon is projected along its stored
+    /// normal, which must be current.
+    ///
+    /// **Size limit.** On a mesh of 1,024 faces or more this writes *nothing*
+    /// to `out_tris`. The library switches to a parallel loop there, and this
+    /// crate builds that loop as a stub that does no work.
     pub fn bms_mesh_calc_tessellation(bm: *mut BMesh, out_tris: *mut [*mut BMLoop; 3]);
+
+    /// As [`bms_mesh_calc_tessellation`], with the same buffer, but first
+    /// recomputes each face's normal from its corners and stores it, hidden
+    /// faces included. N-gons are therefore projected along a current normal
+    /// whatever was stored before. Vertex normals are not touched.
+    ///
+    /// **Size limit.** As there: on a mesh of 1,024 faces or more, no triple
+    /// is written and no normal is stored.
+    pub fn bms_mesh_calc_tessellation_with_normals(bm: *mut BMesh, out_tris: *mut [*mut BMLoop; 3]);
+
+    /// The beauty variant: same buffer and layout as
+    /// [`bms_mesh_calc_tessellation`], with diagonals chosen to avoid thin
+    /// triangles.
+    ///
+    /// Quads and n-gons are both projected along their stored normal, which
+    /// must be current; no normal is stored. A quad is split between its first
+    /// and third corners (0-1-2, 0-2-3) only if that split is usable and has
+    /// the larger sum of area over perimeter. Otherwise, a tie such as an exact
+    /// square included, it is split between the second and fourth (0-1-3,
+    /// 1-2-3). An n-gon is ear-clipped, then its diagonals are rotated by the
+    /// same measure.
+    ///
+    /// There is no size limit: this variant never uses the parallel loop.
+    pub fn bms_mesh_calc_tessellation_beauty(bm: *mut BMesh, out_tris: *mut [*mut BMLoop; 3]);
+
+    /// Tessellate the single face `f`, without modifying it.
+    ///
+    /// Returns the face's triangle count, its corner count minus two (0 below
+    /// three corners). The first `min(count, out_cap)` triples are written and
+    /// nothing past them is touched, so a count above `out_cap` signals
+    /// truncation. `out_tris` may be null when `out_cap` is 0.
+    ///
+    /// With `use_fixed_quad` a quad is always split between its first and third
+    /// corners (0-1-2, 0-2-3), even where a concave corner makes those
+    /// triangles overlap, and no normal is read. Without it a quad is treated
+    /// as an n-gon: projected along the stored normal, which must be current,
+    /// and ear-clipped. The option affects quads only. A triangle reads no
+    /// normal. No normal is stored, and there is no size limit.
+    pub fn bms_face_calc_tessellation(
+        f: *mut BMFace,
+        use_fixed_quad: bool,
+        out_tris: *mut [*mut BMLoop; 3],
+        out_cap: c_int,
+    ) -> c_int;
 }
 
 // ---- Destructive per-face triangulation ----

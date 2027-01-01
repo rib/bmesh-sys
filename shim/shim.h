@@ -228,9 +228,61 @@ extern "C"
     /* Compute the per-face render-time tessellation: for each face emit
      * `face.len - 2` triples of loops pointing into the face's existing
      * loop cycle. Writes exactly `bms_mesh_calc_looptri_count(bm)` triples
-     * into `out_tris`, which the caller must pre-allocate. The mesh itself
-     * is not modified. */
+     * into `out_tris`, which the caller must pre-allocate. No normal or
+     * topology is modified.
+     *
+     * A quad is split between its first and third corners (0-1-2, 0-2-3),
+     * unless the other two corners lie on the same side of that diagonal;
+     * then it is split between the second and fourth (0-1-3, 1-2-3). That
+     * test reads positions only. An n-gon is projected along its stored
+     * normal, which must be current.
+     *
+     * Size limit: on a mesh of 1,024 faces or more this writes NOTHING to
+     * `out_tris`. The library switches to a parallel loop there, and this
+     * crate builds that loop as a stub that does no work. */
     void bms_mesh_calc_tessellation(BMesh *bm, BMLoop *(*out_tris)[3]);
+
+    /* As `bms_mesh_calc_tessellation`, but first recomputes each face's
+     * normal from its corners and stores it, hidden faces included, so n-gons
+     * are projected along a current normal. Vertex normals are not touched.
+     * Maps to `BM_mesh_calc_tessellation_ex` with `face_normals` set.
+     *
+     * The same size limit applies: on a mesh of 1,024 faces or more, no
+     * triple is written and no normal is stored. */
+    void bms_mesh_calc_tessellation_with_normals(BMesh *bm, BMLoop *(*out_tris)[3]);
+
+    /* The beauty variant, `BM_mesh_calc_tessellation_beauty`: same buffer and
+     * layout as `bms_mesh_calc_tessellation`, with diagonals chosen to avoid
+     * thin triangles.
+     *
+     * Quads and n-gons are both projected along their stored normal, which
+     * must be current; no normal is stored. A quad is split between its first
+     * and third corners (0-1-2, 0-2-3) only if that split is usable and has
+     * the larger sum of area over perimeter. Otherwise, a tie such as an
+     * exact square included, it is split between the second and fourth
+     * (0-1-3, 1-2-3). An n-gon is ear-clipped, then its diagonals are rotated
+     * by the same measure.
+     *
+     * There is no size limit: this variant never uses the parallel loop. */
+    void bms_mesh_calc_tessellation_beauty(BMesh *bm, BMLoop *(*out_tris)[3]);
+
+    /* Tessellate one face, without modifying it. Maps to
+     * `BM_face_calc_tessellation`, with its corner indices resolved to loops.
+     *
+     * Returns the face's triangle count, `f->len - 2` (0 below three
+     * corners). Writes the first `min(count, out_cap)` triples and touches
+     * nothing past them; `out_tris` may be null when `out_cap` is 0.
+     *
+     * With `use_fixed_quad` a quad is always split between its first and
+     * third corners (0-1-2, 0-2-3), even where a concave corner makes those
+     * triangles overlap, and no normal is read. Without it a quad is treated
+     * as an n-gon: projected along the stored normal, which must be current,
+     * and ear-clipped. The option affects quads only. A triangle reads no
+     * normal. No normal is stored, and there is no size limit. */
+    int bms_face_calc_tessellation(BMFace *f,
+                                   bool use_fixed_quad,
+                                   BMLoop *(*out_tris)[3],
+                                   int out_cap);
 
     /* Recompute every vertex's stored normal (v->no) across the whole mesh.
      * Each vertex normal is accumulated serially from its incident faces, so
