@@ -230,6 +230,9 @@ fn main() {
         // table used by the bevel operator's custom profile path. A
         // self-contained math corner (blend-file serialization excised).
         "blenkernel/intern/curveprofile.cc",
+        // Extract of one function, the cubic-Bezier forward-difference
+        // sampler, used by subdivide_edgering and curveprofile.cc.
+        "blenkernel/intern/curve.cc",
     ];
 
     // Blender's thin C wrapper around Eigen — required by bevel

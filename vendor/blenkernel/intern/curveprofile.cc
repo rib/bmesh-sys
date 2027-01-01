@@ -22,10 +22,9 @@
 
 namespace blender {
 
-/* Forward declaration of the cubic-Bezier forward-difference sampler. The
- * standalone build provides its own scalar implementation of this symbol, so
- * the full curve module (BKE_curve.hh) is not part of this translation unit's
- * include closure. */
+/* Forward declaration of the cubic-Bezier forward-difference sampler,
+ * which is defined in curve.cc. Declared here so that the curve module's header
+ * (BKE_curve.hh) is not part of this translation unit's include closure. */
 void BKE_curve_forward_diff_bezier(
     float q0, float q1, float q2, float q3, float *p, int it, int stride);
 

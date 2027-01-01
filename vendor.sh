@@ -23,7 +23,8 @@
 #   $BLENDER/source/blender/bmesh/operators/      bmo_*.cc operator exec functions
 #   $BLENDER/source/blender/bmesh/tools/          bmesh_*.cc algorithmic backends
 #   $BLENDER/source/blender/blenlib/              BLI_*.h(h) headers + intern/ impls
-#   $BLENDER/source/blender/blenkernel/           BKE_*.hh headers + intern/customdata.cc
+#   $BLENDER/source/blender/blenkernel/           BKE_*.hh headers + intern/customdata.cc,
+#                                                 one function of intern/curve.cc
 #   $BLENDER/source/blender/blenloader/           BLO_read_write.hh
 #   $BLENDER/source/blender/makesdna/             DNA_*_types.h headers
 #   $BLENDER/extern/wcwidth/                      wcwidth.h (BLI_string_utf8 dep)
@@ -170,6 +171,34 @@ cp "$SRC"/blenkernel/*.hh        "$DST/blenkernel/" 2>/dev/null || true
 cp "$SRC"/blenkernel/intern/*.hh "$DST/blenkernel/intern/" 2>/dev/null || true
 cp "$SRC"/blenkernel/intern/*.h  "$DST/blenkernel/intern/" 2>/dev/null || true
 copy_if "$SRC/blenkernel/intern/customdata.cc" "$DST/blenkernel/intern/customdata.cc"
+
+# curve.cc is an extract: BKE_curve_forward_diff_bezier only, called by
+# bmo_subdivide_edgering.cc and curveprofile.cc. The rest of the upstream file
+# needs the object and curve data-block modules. The licence header and the
+# function are copied byte for byte; the lines between them are ours.
+CURVE_SRC="$SRC/blenkernel/intern/curve.cc"
+CURVE_FN=$(sed -n '/^void BKE_curve_forward_diff_bezier($/,/^}$/p' "$CURVE_SRC")
+if [[ "$CURVE_FN" != *$'\n}' ]]; then
+  echo "error: BKE_curve_forward_diff_bezier not found in $CURVE_SRC" >&2
+  exit 1
+fi
+{
+  sed '/\*\//q' "$CURVE_SRC"
+  cat <<'EOF'
+
+/* Extract: the one function of the upstream file that this build needs.
+ * Written by vendor.sh; do not edit. See VENDOR.md. */
+
+#include "BLI_utildefines.h"
+
+#include "BKE_curve.hh"
+
+namespace blender {
+
+EOF
+  printf '%s\n' "$CURVE_FN"
+  printf '\n}  // namespace blender\n'
+} > "$DST/blenkernel/intern/curve.cc"
 
 # ---- blenloader: BLO_read_write.hh is reached by customdata.cc's blend
 #      read/write hooks. The real header pulls in the whole .blend

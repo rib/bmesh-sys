@@ -67,7 +67,7 @@ Mesh creation in [`shim/shim.cc`](shim/shim.cc) (`bms_mesh_create`) sets
 | split_edges | bmo_split_edges.cc | Wraps tools/bmesh_edgesplit.cc (vendored). |
 | split | bmo_dupe.cc | |
 | subdivide_edges | bmo_subdivide.cc | |
-| subdivide_edgering | bmo_subdivide_edgering.cc | Uses `BKE_curve_forward_diff_bezier` from BKE_curve.cc — **stubbed to no-op** in `shim/misc_stubs.cc`. The smooth-subdivide path falls back to linear placement, which is acceptable for our A/B parity tests on topology + customdata. |
+| subdivide_edgering | bmo_subdivide_edgering.cc | Samples its cubic Beziers with `BKE_curve_forward_diff_bezier`, which is vendored as an extract in `blenkernel/intern/curve.cc` (see [Additional blenkernel/intern files vendored](#additional-blenkernelintern-files-vendored)). |
 | symmetrize | bmo_symmetrize.cc | |
 | triangulate | bmo_triangulate.cc | Wraps tools/bmesh_triangulate.cc (vendored). |
 | unsubdivide | bmo_unsubdivide.cc | Wraps tools/bmesh_decimate_unsubdivide.cc (vendored). |
@@ -109,11 +109,12 @@ These were added to `vendor/blenlib/intern/` to satisfy operator dependencies. A
 
 ## Additional blenkernel/intern files vendored
 
-Beyond `customdata.cc`, one further blenkernel source is compiled:
+Beyond `customdata.cc`, two further blenkernel sources are compiled:
 
 | File | Why |
 |---|---|
-| curveprofile.cc | `CurveProfile` control-point → sampled-segment-table evaluation, driving the bevel operator's custom-profile mode. A self-contained pure-math corner: its include closure resolves against the already-present `DNA_curve_types.h` / `DNA_curveprofile_types.h` / `BKE_curveprofile.h` / blenlib / MEM headers. The `_blend_write` / `_blend_read` functions (the only ones needing the blend-file serialization layer) are excised, and the `BKE_curve.hh` include is replaced by a local forward declaration of `BKE_curve_forward_diff_bezier` (whose scalar implementation lives in `shim/misc_stubs.cc`), keeping the curve module out of the translation unit. |
+| curveprofile.cc | `CurveProfile` control-point → sampled-segment-table evaluation, driving the bevel operator's custom-profile mode. A self-contained pure-math corner: its include closure resolves against the already-present `DNA_curve_types.h` / `DNA_curveprofile_types.h` / `BKE_curveprofile.h` / blenlib / MEM headers. The `_blend_write` / `_blend_read` functions (the only ones needing the blend-file serialization layer) are excised, and the `BKE_curve.hh` include is replaced by a local forward declaration of `BKE_curve_forward_diff_bezier` (defined in `curve.cc`, next row), keeping the curve module's header out of the translation unit. |
+| curve.cc | An **extract** of `source/blender/blenkernel/intern/curve.cc`: the one function `BKE_curve_forward_diff_bezier`, the cubic-Bezier forward-difference sampler called by `bmo_subdivide_edgering.cc` and `curveprofile.cc`. `vendor.sh` writes the file, copying the upstream licence header (GPL-2.0-or-later) and the function byte for byte; the comment, includes and namespace lines around them are this crate's. The rest of the upstream file needs the object and curve data-block modules, which are not vendored. It is compiled with the same flags as the other vendored sources (see [Build-flag conventions](#build-flag-conventions)). |
 
 ## Additional bmesh/intern files vendored
 
@@ -215,7 +216,6 @@ These functions are referenced by vendored code but currently never called:
 - `BM_mesh_normals_update` (we have `bms_mesh_normals_update` doing per-face)
 - `index_mask::get_static_index_mask_for_min_size` (template instantiation reached via customdata layer registry)
 - `multires_mdisp_corners` / `cdf_read_data` / `cdf_write_data` (multires + file-backed CD paths)
-- `BKE_curve_forward_diff_bezier` (smooth-subdivide bezier; falls back to linear)
 - `BKE_lnor_spacearr_free` / `BKE_mesh_mdisp_flip` / `old_mdisps_bilinear` (multires + sculpt)
 - `BKE_defvert_find_weight` (vertex-group weight lookup; wireframe + bevel operators pass `defgrp_index = -1` which skips the branch — stub returns 1.0f, the "no weighting" default)
 - `BM_lnorspace_update` / `BKE_lnor_space_custom_normal_to_data` (bevel's `harden_normals` path; shim never sets harden_normals=true)
@@ -264,6 +264,10 @@ deterministically by `vendor.sh`:
   baking in the original tree layout. `vendor.sh` rewrites those to plain
   `"BLI_*.h"` (blenlib is already on the cc include path). This is a mechanical
   path-prefix rewrite, not a logic change, and is version-stable.
+
+`blenkernel/intern/curve.cc` is an extract of one function, and `blenkernel/intern/curveprofile.cc` has
+its blend-file functions removed; see
+[Additional blenkernel/intern files vendored](#additional-blenkernelintern-files-vendored).
 
 Everything else under `vendor/` is a pristine copy from upstream.
 
