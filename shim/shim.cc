@@ -4789,6 +4789,43 @@ extern "C"
         BMO_op_finish(bm, &op);
     }
 
+    int bms_create_uvsphere_out(BMesh *bm,
+                                int u_segments,
+                                int v_segments,
+                                float radius,
+                                const float matrix[16],
+                                bool calc_uvs,
+                                BMVert **out_buf, int out_cap)
+    {
+        BMOperator op;
+        if (!BMO_op_initf(bm,
+                          &op,
+                          BMO_FLAG_DEFAULTS,
+                          "create_uvsphere u_segments=%i v_segments=%i "
+                          "radius=%f matrix=%m4 calc_uvs=%b",
+                          u_segments,
+                          v_segments,
+                          radius,
+                          matrix,
+                          calc_uvs))
+        {
+            return -1;
+        }
+        BMO_op_exec(bm, &op);
+
+        BMOpSlot *slot = BMO_slot_get(op.slots_out, "verts.out");
+        const int n = slot->len;
+        const int n_copy = (n < out_cap) ? n : out_cap;
+        BMVert **slot_items = reinterpret_cast<BMVert **>(slot->data.buf);
+        for (int i = 0; i < n_copy; ++i)
+        {
+            out_buf[i] = slot_items[i];
+        }
+
+        BMO_op_finish(bm, &op);
+        return n;
+    }
+
     void bms_create_icosphere(BMesh *bm,
                               int subdivisions,
                               float radius,
@@ -4810,6 +4847,41 @@ extern "C"
         }
         BMO_op_exec(bm, &op);
         BMO_op_finish(bm, &op);
+    }
+
+    int bms_create_icosphere_out(BMesh *bm,
+                                 int subdivisions,
+                                 float radius,
+                                 const float matrix[16],
+                                 bool calc_uvs,
+                                 BMVert **out_buf, int out_cap)
+    {
+        BMOperator op;
+        if (!BMO_op_initf(bm,
+                          &op,
+                          BMO_FLAG_DEFAULTS,
+                          "create_icosphere subdivisions=%i radius=%f "
+                          "matrix=%m4 calc_uvs=%b",
+                          subdivisions,
+                          radius,
+                          matrix,
+                          calc_uvs))
+        {
+            return -1;
+        }
+        BMO_op_exec(bm, &op);
+
+        BMOpSlot *slot = BMO_slot_get(op.slots_out, "verts.out");
+        const int n = slot->len;
+        const int n_copy = (n < out_cap) ? n : out_cap;
+        BMVert **slot_items = reinterpret_cast<BMVert **>(slot->data.buf);
+        for (int i = 0; i < n_copy; ++i)
+        {
+            out_buf[i] = slot_items[i];
+        }
+
+        BMO_op_finish(bm, &op);
+        return n;
     }
 
     int bms_grid_fill_out(BMesh *bm,

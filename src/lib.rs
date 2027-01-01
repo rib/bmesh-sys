@@ -2193,8 +2193,13 @@ unsafe extern "C" {
     ///   `min(total, out_cap)` pointers are written to `out_buf` in slot order;
     ///   if `total > out_cap` the buffer was undersized.
     ///
+    /// **Every call builds a grid in `bm`**, including one with `out_cap`
+    /// zero: calling once to learn the count and again to fill the buffer
+    /// leaves two grids in the mesh. Size the buffer beforehand instead.
+    /// The slot holds `(max(x_segments, 1) + 1) * (max(y_segments, 1) + 1)` handles.
+    ///
     /// `matrix` must point to 16 `f32`s forming a column-major 4x4 transform.
-    /// `out_buf` may be null only when `out_cap` is zero (size-probing mode).
+    /// `out_buf` may be null only when `out_cap` is zero.
     /// Read each returned vertex's position with [`bms_vert_co`].
     pub fn bms_create_grid_out(
         bm: *mut BMesh,
@@ -2231,8 +2236,13 @@ unsafe extern "C" {
     ///   `min(total, out_cap)` pointers are written to `out_buf` in slot order;
     ///   if `total > out_cap` the buffer was undersized.
     ///
+    /// **Every call builds a cube in `bm`**, including one with `out_cap`
+    /// zero: calling once to learn the count and again to fill the buffer
+    /// leaves two cubes in the mesh. Size the buffer beforehand instead.
+    /// The slot holds 8 handles.
+    ///
     /// `matrix` must point to 16 `f32`s forming a column-major 4x4 transform.
-    /// `out_buf` may be null only when `out_cap` is zero (size-probing mode).
+    /// `out_buf` may be null only when `out_cap` is zero.
     /// Read each returned vertex's position with [`bms_vert_co`].
     pub fn bms_create_cube_out(
         bm: *mut BMesh,
@@ -2277,8 +2287,13 @@ unsafe extern "C" {
     ///   `min(total, out_cap)` pointers are written to `out_buf` in slot order;
     ///   if `total > out_cap` the buffer was undersized.
     ///
+    /// **Every call builds a circle in `bm`**, including one with `out_cap`
+    /// zero: calling once to learn the count and again to fill the buffer
+    /// leaves two circles in the mesh. Size the buffer beforehand instead.
+    /// `segments + 1` handles are always enough.
+    ///
     /// `matrix` must point to 16 `f32`s forming a column-major 4x4 transform.
-    /// `out_buf` may be null only when `out_cap` is zero (size-probing mode).
+    /// `out_buf` may be null only when `out_cap` is zero.
     /// Read each returned vertex's position with [`bms_vert_co`].
     pub fn bms_create_circle_out(
         bm: *mut BMesh,
@@ -2331,8 +2346,13 @@ unsafe extern "C" {
     ///   `min(total, out_cap)` pointers are written to `out_buf` in slot order;
     ///   if `total > out_cap` the buffer was undersized.
     ///
+    /// **Every call builds a cone in `bm`**, including one with `out_cap`
+    /// zero: calling once to learn the count and again to fill the buffer
+    /// leaves two cones in the mesh. Size the buffer beforehand instead.
+    /// `2 * segments + 2` handles are always enough.
+    ///
     /// `matrix` must point to 16 `f32`s forming a column-major 4x4 transform.
-    /// `out_buf` may be null only when `out_cap` is zero (size-probing mode).
+    /// `out_buf` may be null only when `out_cap` is zero.
     /// Read each returned vertex's position with [`bms_vert_co`].
     pub fn bms_create_cone_out(
         bm: *mut BMesh,
@@ -2370,6 +2390,41 @@ unsafe extern "C" {
         calc_uvs: bool,
     );
 
+    /// Capturing variant of [`bms_create_uvsphere`].
+    ///
+    /// Runs the same `create_uvsphere` BMOP and additionally copies the
+    /// operator's `verts.out` slot — the vertices the operator created, in
+    /// slot (operator output) order — into the caller-supplied buffer
+    /// `out_buf` of capacity `out_cap` slots.
+    ///
+    /// Return value:
+    /// - `-1` on operator init failure (mirrors the silent return of the
+    ///   non-capturing variant).
+    /// - `>= 0` on success: the *total* number of created vertices. Up to
+    ///   `min(total, out_cap)` pointers are written to `out_buf` in slot order;
+    ///   if `total > out_cap` the buffer was undersized.
+    ///
+    /// **Every call builds a sphere in `bm`**, including one with `out_cap`
+    /// zero: calling once to learn the count and again to fill the buffer
+    /// leaves two spheres in the mesh. Size the buffer beforehand instead.
+    /// `(max(u_segments, 1) + 1) * (max(v_segments, 1) + 1)` handles are
+    /// always enough; the slot usually holds fewer, because the seam and the
+    /// poles are merged before it is filled.
+    ///
+    /// `matrix` must point to 16 `f32`s forming a column-major 4x4 transform.
+    /// `out_buf` may be null only when `out_cap` is zero.
+    /// Read each returned vertex's position with [`bms_vert_co`].
+    pub fn bms_create_uvsphere_out(
+        bm: *mut BMesh,
+        u_segments: c_int,
+        v_segments: c_int,
+        radius: f32,
+        matrix: *const f32,
+        calc_uvs: bool,
+        out_buf: *mut *mut BMVert,
+        out_cap: c_int,
+    ) -> c_int;
+
     /// Maps to BMesh's `create_icosphere` operator: builds a geodesic
     /// sphere by recursively subdividing a regular icosahedron.
     ///
@@ -2394,6 +2449,38 @@ unsafe extern "C" {
         matrix: *const f32,
         calc_uvs: bool,
     );
+
+    /// Capturing variant of [`bms_create_icosphere`].
+    ///
+    /// Runs the same `create_icosphere` BMOP and additionally copies the
+    /// operator's `verts.out` slot — the vertices the operator created, in
+    /// slot (operator output) order — into the caller-supplied buffer
+    /// `out_buf` of capacity `out_cap` slots.
+    ///
+    /// Return value:
+    /// - `-1` on operator init failure (mirrors the silent return of the
+    ///   non-capturing variant).
+    /// - `>= 0` on success: the *total* number of created vertices. Up to
+    ///   `min(total, out_cap)` pointers are written to `out_buf` in slot order;
+    ///   if `total > out_cap` the buffer was undersized.
+    ///
+    /// **Every call builds a sphere in `bm`**, including one with `out_cap`
+    /// zero: calling once to learn the count and again to fill the buffer
+    /// leaves two spheres in the mesh. Size the buffer beforehand instead.
+    /// The slot holds `10 * 4^(max(subdivisions, 1) - 1) + 2` handles.
+    ///
+    /// `matrix` must point to 16 `f32`s forming a column-major 4x4 transform.
+    /// `out_buf` may be null only when `out_cap` is zero.
+    /// Read each returned vertex's position with [`bms_vert_co`].
+    pub fn bms_create_icosphere_out(
+        bm: *mut BMesh,
+        subdivisions: c_int,
+        radius: f32,
+        matrix: *const f32,
+        calc_uvs: bool,
+        out_buf: *mut *mut BMVert,
+        out_cap: c_int,
+    ) -> c_int;
 
     /// Maps to BMesh's `reverse_uvs` operator: reverses the active UV
     /// layer's per-loop values around each input face (a pure

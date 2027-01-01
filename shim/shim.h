@@ -1585,9 +1585,13 @@ extern "C"
      * in slot order; the return value is the *total* created-vertex count.
      * If the returned count exceeds `out_cap`, the buffer was undersized and
      * only the first `out_cap` handles were written. Returns -1 if BMO_op_initf
-     * rejected the input. `out_buf` may be null only when `out_cap` is zero
-     * (size-probing mode). Vertex positions are read per handle via
-     * `bms_vert_co`. */
+     * rejected the input. `out_buf` may be null only when `out_cap` is zero.
+     *
+     * Every call builds a grid in `bm`, including one with `out_cap` zero:
+     * calling once to learn the count and again to fill the buffer leaves two
+     * grids in the mesh. Size the buffer beforehand instead. The slot holds
+     * `(max(x_segments, 1) + 1) * (max(y_segments, 1) + 1)` handles.
+     * Vertex positions are read per handle via `bms_vert_co`. */
     int bms_create_grid_out(BMesh *bm,
                             int x_segments,
                             int y_segments,
@@ -1615,9 +1619,12 @@ extern "C"
      * in slot order; the return value is the *total* created-vertex count.
      * If the returned count exceeds `out_cap`, the buffer was undersized and
      * only the first `out_cap` handles were written. Returns -1 if BMO_op_initf
-     * rejected the input. `out_buf` may be null only when `out_cap` is zero
-     * (size-probing mode). Vertex positions are read per handle via
-     * `bms_vert_co`. */
+     * rejected the input. `out_buf` may be null only when `out_cap` is zero.
+     *
+     * Every call builds a cube in `bm`, including one with `out_cap` zero:
+     * calling once to learn the count and again to fill the buffer leaves two
+     * cubes in the mesh. Size the buffer beforehand instead. The slot holds 8 handles.
+     * Vertex positions are read per handle via `bms_vert_co`. */
     int bms_create_cube_out(BMesh *bm,
                             float size,
                             const float matrix[16],
@@ -1648,9 +1655,13 @@ extern "C"
      * in slot order; the return value is the *total* created-vertex count.
      * If the returned count exceeds `out_cap`, the buffer was undersized and
      * only the first `out_cap` handles were written. Returns -1 if BMO_op_initf
-     * rejected the input. `out_buf` may be null only when `out_cap` is zero
-     * (size-probing mode). Vertex positions are read per handle via
-     * `bms_vert_co`. */
+     * rejected the input. `out_buf` may be null only when `out_cap` is zero.
+     *
+     * Every call builds a circle in `bm`, including one with `out_cap` zero:
+     * calling once to learn the count and again to fill the buffer leaves two
+     * circles in the mesh. Size the buffer beforehand instead.
+     * `segments + 1` handles are always enough.
+     * Vertex positions are read per handle via `bms_vert_co`. */
     int bms_create_circle_out(BMesh *bm,
                               bool cap_ends,
                               bool cap_tris,
@@ -1690,9 +1701,13 @@ extern "C"
      * in slot order; the return value is the *total* created-vertex count.
      * If the returned count exceeds `out_cap`, the buffer was undersized and
      * only the first `out_cap` handles were written. Returns -1 if BMO_op_initf
-     * rejected the input. `out_buf` may be null only when `out_cap` is zero
-     * (size-probing mode). Vertex positions are read per handle via
-     * `bms_vert_co`. */
+     * rejected the input. `out_buf` may be null only when `out_cap` is zero.
+     *
+     * Every call builds a cone in `bm`, including one with `out_cap` zero:
+     * calling once to learn the count and again to fill the buffer leaves two
+     * cones in the mesh. Size the buffer beforehand instead.
+     * `2 * segments + 2` handles are always enough.
+     * Vertex positions are read per handle via `bms_vert_co`. */
     int bms_create_cone_out(BMesh *bm,
                             bool cap_ends,
                             bool cap_tris,
@@ -1722,6 +1737,32 @@ extern "C"
                              const float matrix[16],
                              bool calc_uvs);
 
+    /* Capturing variant of `bms_create_uvsphere`. Runs the same
+     * `create_uvsphere` operator and additionally surfaces its `verts.out`
+     * element-buffer slot — the vertices the operator created, in slot
+     * (operator output) order.
+     *
+     * Up to `min(total, out_cap)` `BMVert*` handles are written to `out_buf`
+     * in slot order; the return value is the *total* created-vertex count.
+     * If the returned count exceeds `out_cap`, the buffer was undersized and
+     * only the first `out_cap` handles were written. Returns -1 if BMO_op_initf
+     * rejected the input. `out_buf` may be null only when `out_cap` is zero.
+     *
+     * Every call builds a sphere in `bm`, including one with `out_cap` zero:
+     * calling once to learn the count and again to fill the buffer leaves two
+     * spheres in the mesh. Size the buffer beforehand instead.
+     * `(max(u_segments, 1) + 1) * (max(v_segments, 1) + 1)` handles are
+     * always enough; the slot usually holds fewer, because the seam and the
+     * poles are merged before it is filled.
+     * Vertex positions are read per handle via `bms_vert_co`. */
+    int bms_create_uvsphere_out(BMesh *bm,
+                                int u_segments,
+                                int v_segments,
+                                float radius,
+                                const float matrix[16],
+                                bool calc_uvs,
+                                BMVert **out_buf, int out_cap);
+
     /* Maps to BMesh's `create_icosphere` operator. Builds a geodesic
      * sphere by recursively subdividing a regular icosahedron. The base
      * icosahedron (12 vertices, 20 triangular faces) is laid down first,
@@ -1739,6 +1780,29 @@ extern "C"
                               float radius,
                               const float matrix[16],
                               bool calc_uvs);
+
+    /* Capturing variant of `bms_create_icosphere`. Runs the same
+     * `create_icosphere` operator and additionally surfaces its `verts.out`
+     * element-buffer slot — the vertices the operator created, in slot
+     * (operator output) order.
+     *
+     * Up to `min(total, out_cap)` `BMVert*` handles are written to `out_buf`
+     * in slot order; the return value is the *total* created-vertex count.
+     * If the returned count exceeds `out_cap`, the buffer was undersized and
+     * only the first `out_cap` handles were written. Returns -1 if BMO_op_initf
+     * rejected the input. `out_buf` may be null only when `out_cap` is zero.
+     *
+     * Every call builds a sphere in `bm`, including one with `out_cap` zero:
+     * calling once to learn the count and again to fill the buffer leaves two
+     * spheres in the mesh. Size the buffer beforehand instead.
+     * The slot holds `10 * 4^(max(subdivisions, 1) - 1) + 2` handles.
+     * Vertex positions are read per handle via `bms_vert_co`. */
+    int bms_create_icosphere_out(BMesh *bm,
+                                 int subdivisions,
+                                 float radius,
+                                 const float matrix[16],
+                                 bool calc_uvs,
+                                 BMVert **out_buf, int out_cap);
 
     /* Maps to BMesh's `reverse_uvs` operator. Reverses the active UV
      * layer's per-loop float2 values around each input face — a pure
