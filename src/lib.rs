@@ -51,6 +51,28 @@ pub struct CurveProfile {
 
 unsafe extern "C" {
     pub fn bms_mesh_create() -> *mut BMesh;
+    /// Like [`bms_mesh_create`], but makes room up front for the given number
+    /// of vertices, edges, loops (face corners, summed over all faces) and
+    /// faces.
+    ///
+    /// The counts are allocation hints, not contents or limits: the mesh
+    /// starts empty and still grows on demand. Each count acts on its own
+    /// kind only and must be non-negative; the room actually made is rounded
+    /// up to whole pool chunks. 0 is valid and allocates nothing until the
+    /// first element of that kind is created. The room lasts until
+    /// [`bms_mesh_clear`]; BMesh may also release it when the last element of a
+    /// kind is removed. Release the mesh with [`bms_mesh_free`].
+    pub fn bms_mesh_create_with_room(
+        verts: c_int,
+        edges: c_int,
+        loops: c_int,
+        faces: c_int,
+    ) -> *mut BMesh;
+    /// Remove every element and customdata layer. `bm` itself stays valid and
+    /// reusable; every element pointer previously obtained from it dangles.
+    /// Room requested from [`bms_mesh_create_with_room`] is not kept: the mesh
+    /// is left with the default room of [`bms_mesh_create`]. Null is a no-op.
+    pub fn bms_mesh_clear(bm: *mut BMesh);
     pub fn bms_mesh_free(bm: *mut BMesh);
 }
 
@@ -4952,6 +4974,39 @@ pub mod owned;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mesh_with_room_fills_clears_and_refills() {
+        // Every count is past the default, and the four are distinct.
+        let mesh = owned::BMeshOwned::with_room(600, 1100, 2100, 700);
+        let counts = || unsafe {
+            (
+                bms_totvert(mesh.raw()),
+                bms_totedge(mesh.raw()),
+                bms_totloop(mesh.raw()),
+                bms_totface(mesh.raw()),
+            )
+        };
+        let fill = || {
+            let verts = [
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [1.0, 1.0, 0.0],
+                [0.0, 1.0, 0.0],
+            ]
+            .map(|co| mesh.add_vert(co));
+            assert!(!unsafe { mesh.add_face(&verts) }.is_null());
+        };
+
+        assert_eq!(counts(), (0, 0, 0, 0));
+        fill();
+        assert_eq!(counts(), (4, 4, 4, 1));
+
+        unsafe { bms_mesh_clear(mesh.raw()) };
+        assert_eq!(counts(), (0, 0, 0, 0));
+        fill();
+        assert_eq!(counts(), (4, 4, 4, 1));
+    }
 
     #[test]
     fn edge_verts_reads_endpoints() {

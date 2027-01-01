@@ -11,7 +11,8 @@ use crate::{
     bms_edge_create, bms_edges_read_hflag, bms_face_create_verts, bms_faces_read_hflag,
     bms_faces_read_mat_nr, bms_layer_count, bms_layer_info, bms_layer_read_bools,
     bms_layer_read_byte_colors, bms_layer_read_floats, bms_layer_read_ints, bms_mesh_create,
-    bms_mesh_free, bms_snapshot, bms_totedge, bms_totface, bms_totvert, bms_vert_create,
+    bms_mesh_create_with_room, bms_mesh_free, bms_snapshot, bms_totedge, bms_totface, bms_totvert,
+    bms_vert_create,
 };
 
 pub struct BMeshOwned {
@@ -28,6 +29,24 @@ impl BMeshOwned {
     pub fn new() -> Self {
         let inner = unsafe { bms_mesh_create() };
         assert!(!inner.is_null(), "bms_mesh_create returned null");
+        Self { inner }
+    }
+
+    /// An empty mesh with room made up front for the given number of vertices,
+    /// edges, loops (face corners, summed over all faces) and faces.
+    ///
+    /// The counts are allocation hints, not contents or limits; see
+    /// [`bms_mesh_create_with_room`] for how they are rounded and how long the
+    /// room lasts.
+    ///
+    /// # Panics
+    /// If a count does not fit in a C `int`.
+    pub fn with_room(verts: usize, edges: usize, loops: usize, faces: usize) -> Self {
+        let count = |n: usize| c_int::try_from(n).expect("element count exceeds C int range");
+        let inner = unsafe {
+            bms_mesh_create_with_room(count(verts), count(edges), count(loops), count(faces))
+        };
+        assert!(!inner.is_null(), "bms_mesh_create_with_room returned null");
         Self { inner }
     }
 

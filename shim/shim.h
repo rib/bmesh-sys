@@ -35,6 +35,17 @@ extern "C"
 
     /* Mesh lifecycle. */
     BMesh *bms_mesh_create(void);
+    /* Like bms_mesh_create, but sizes each element pool for the given number
+     * of elements up front. The counts are allocation hints: the mesh starts
+     * empty, and may grow past them. Each is independent of the others, must
+     * be >= 0, and is rounded up to whole pool chunks; 0 allocates nothing
+     * until the first element of that kind is created. */
+    BMesh *bms_mesh_create_with_room(int verts, int edges, int loops, int faces);
+    /* Remove every element and customdata layer, leaving an empty mesh at the
+     * same address with the same tool-flag setting. The element pools go back
+     * to the default size, whatever the mesh was created with. Null is a
+     * no-op. */
+    void bms_mesh_clear(BMesh *bm);
     void bms_mesh_free(BMesh *bm);
 
     /* Element creation. */

@@ -106,6 +106,26 @@ extern "C"
         return BM_mesh_create(&bm_mesh_allocsize_default, &params);
     }
 
+    BMesh *bms_mesh_create_with_room(int verts, int edges, int loops, int faces)
+    {
+        BMAllocTemplate allocsize{};
+        allocsize.totvert = verts;
+        allocsize.totedge = edges;
+        allocsize.totloop = loops;
+        allocsize.totface = faces;
+
+        BMeshCreateParams params{};
+        // Same tool-flag setting as bms_mesh_create.
+        params.use_toolflags = true;
+        return BM_mesh_create(&allocsize, &params);
+    }
+
+    void bms_mesh_clear(BMesh *bm)
+    {
+        if (bm)
+            BM_mesh_clear(bm);
+    }
+
     void bms_mesh_free(BMesh *bm)
     {
         if (bm)
