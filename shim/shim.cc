@@ -5214,12 +5214,12 @@ extern "C"
     /* ---- Recalculate face normals (BMesh operator: recalc_face_normals) ---- */
     /*
      * The "Recalculate Outside" / "Recalculate Inside" pair. Both run the
-     * `recalc_face_normals` BMOP, which recomputes each named face's cached
-     * normal from its corner geometry and then walks the manifold adjacency
-     * of the input set, flipping faces so every connected component is
-     * consistently wound with an outward-facing normal. The input pointers
-     * are translated into the operator's `faces=%eb` element-buffer slot and
-     * are not themselves modified.
+     * `recalc_face_normals` BMOP, which winds each component joined by
+     * manifold edges consistently and outward, flipping only the input faces.
+     * Its outward test reads the stored face normals as they are on entry;
+     * all face and vertex normals are recomputed once it has run. The input
+     * pointers are translated into the operator's `faces=%eb` element-buffer
+     * slot and are not themselves modified.
      */
     bool bms_recalc_face_normals(BMesh *bm,
                                  BMFace **faces, int faces_len)
@@ -5242,9 +5242,9 @@ extern "C"
     bool bms_recalc_face_normals_inside(BMesh *bm,
                                         BMFace **faces, int faces_len)
     {
-        /* First make the component consistently outward-wound, then reverse
-         * each named face's winding (which also negates its cached normal) so
-         * the component ends up consistently inward-facing. */
+        /* First wind the components outward, then reverse each named face.
+         * The flip follows the operator's normal refresh: it negates the
+         * face's stored normal and leaves the vertex normals as they were. */
         if (!bms_recalc_face_normals(bm, faces, faces_len))
         {
             return false;

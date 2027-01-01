@@ -2014,9 +2014,13 @@ extern "C"
     void bms_flip_quad_tessellation(BMesh *bm, BMFace **faces, int faces_len);
 
     /* Invoke BMesh's `recalc_face_normals` operator on the supplied face set
-     * (a.k.a. "Recalculate Outside"). For each face it recomputes the cached
-     * normal from the corner positions, then propagates a consistent winding
-     * across each manifold-connected component so the component faces outward.
+     * (a.k.a. "Recalculate Outside"). Each component joined by manifold edges
+     * is wound consistently and outward, flipping only the supplied faces.
+     *
+     * The outward test reads the stored face normals as they are on entry,
+     * including those of faces outside the set, so a stale one can turn a
+     * component inward: after moving vertices, call bms_mesh_normals_update
+     * first. All face and vertex normals are recomputed on return.
      *
      * Returns true on success, false if BMO_op_initf rejected the input. */
     bool bms_recalc_face_normals(BMesh *bm,
@@ -2024,9 +2028,10 @@ extern "C"
 
     /* "Recalculate Inside" companion of `bms_recalc_face_normals`.
      *
-     * Runs the same `recalc_face_normals` BMOP to make each manifold-connected
-     * component consistently wound, then reverses the winding of every named
-     * face so the component points inward instead of outward.
+     * Runs the same operator, then reverses every named face. The reversal
+     * comes after the operator's own normal refresh: it negates each named
+     * face's stored normal and leaves the vertex normals as they were, so
+     * refresh the normals before reading them.
      *
      * Returns true on success, false if BMO_op_initf rejected the input. */
     bool bms_recalc_face_normals_inside(BMesh *bm,

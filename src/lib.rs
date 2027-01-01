@@ -2582,9 +2582,15 @@ unsafe extern "C" {
     pub fn bms_flip_quad_tessellation(bm: *mut BMesh, faces: *mut *mut BMFace, faces_len: c_int);
 
     /// Invoke BMesh's `recalc_face_normals` BMOP ("Recalculate Outside") on
-    /// the supplied face set. Recomputes each face's cached normal from its
-    /// corner positions and rewinds each manifold-connected component so it
-    /// faces consistently outward. The mesh behind `bm` is mutated in place.
+    /// the supplied face set. Each component joined by manifold edges is
+    /// wound consistently and outward, flipping only the supplied faces. The
+    /// mesh behind `bm` is mutated in place.
+    ///
+    /// **Stored normals are read, not refreshed, on entry.** The outward test
+    /// reads the stored face normals as they are, those of faces outside the
+    /// set included, so a stale one can turn a component inward. After moving
+    /// vertices, call [`bms_mesh_normals_update`] first. On return all face
+    /// and vertex normals have been recomputed.
     ///
     /// `faces` / `faces_len` describe a caller-owned array of face pointers;
     /// the array itself is read only. Returns `true` on success, `false` if
@@ -2596,9 +2602,14 @@ unsafe extern "C" {
     ) -> bool;
 
     /// "Recalculate Inside" companion of [`bms_recalc_face_normals`]: runs
-    /// the same BMOP to make each component consistently wound, then reverses
-    /// the winding of every face in `faces` so the component points inward.
-    /// The mesh behind `bm` is mutated in place.
+    /// the same BMOP, with the same dependence on the stored face normals,
+    /// then reverses every face in `faces`. The mesh behind `bm` is mutated in
+    /// place.
+    ///
+    /// **Normals need a refresh afterwards.** The reversal comes after the
+    /// operator's own refresh: it negates the stored normal of each named
+    /// face and leaves the vertex normals as they were. Refresh the normals,
+    /// e.g. with [`bms_mesh_normals_update_all`], before reading them.
     ///
     /// Returns `true` on success, `false` if the operator rejected the input.
     pub fn bms_recalc_face_normals_inside(
