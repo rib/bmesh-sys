@@ -2538,29 +2538,37 @@ extern "C"
      * single implicit/backward-Euler smoothing step). Interior verts use the
      * area-normalised cotangent weights at strength `lambda_factor`. Rim verts
      * (on an edge with exactly one face, or adjacent to a face outside the
-     * region) use `lambda_border` and weight only their one-face edges, by
-     * inverse length. A rim vert with no such edge has no neighbour terms, and
-     * a positive `lambda_border` pulls it toward the origin.
+     * region) use `lambda_border` and weight only their unselected one-face
+     * edges, by inverse length. A rim vert with no such edge has no neighbour
+     * terms, and a positive `lambda_border` pulls it toward the origin.
      *
      * The operator's smoothing region is carried by the face SELECT flags, not
-     * a slot: this shim selects exactly the faces in `region_faces` (and clears
-     * SELECT on every other face and on all edges) before running, so the named
+     * a slot: this shim clears SELECT on every face and edge, then sets it on
+     * exactly the faces in `region_faces` and the edges in `selected_edges`,
+     * with no flushing between faces, edges and vertices. The region
      * faces' corner triangles supply the cotangent weights and their rim
      * behaves as boundary. Pass the whole face set to treat the entire mesh as
      * the region.
      *   - `verts` / `verts_len` fill the `verts=%eb` element buffer in-slot;
      *     these are the vertices free to move. Any other vertex never moves,
      *     but the solve places it at the origin, not at its real position. If
-     *     it is inside the region or on a one-face edge, it also keeps its own
-     *     equation, which can pull the free verts beside it. May be null with
-     *     `verts_len` 0: no vertex moves, but the SELECT flags are still reset
-     *     and normals recalculated.
+     *     it is inside the region or on an unselected one-face edge, it also
+     *     keeps its own equation, which can pull the free verts beside it. May
+     *     be null with `verts_len` 0: no vertex moves, but the SELECT flags are
+     *     still reset and normals recalculated.
      *   - `region_faces` / `region_faces_len` select the region faces. May be
      *     null with `region_faces_len` 0, in which case no face is selected and
      *     there are no cotangent terms. A free vert that touches no region face
-     *     stays put unless it is on a one-face edge. There its equation keeps
-     *     length terms that neither lambda scales, so it can move even when
-     *     both are 0.
+     *     stays put unless it is on an unselected one-face edge. There its
+     *     equation keeps length terms that neither lambda scales, so it can
+     *     move even when both are 0.
+     *   - `selected_edges` / `selected_edges_len` name the edges to select. May
+     *     be null with `selected_edges_len` 0. A selected edge with exactly one
+     *     face gives no length weight, and does not hold its ends still when it
+     *     is too short to weight (length at most 0.00001). Its ends still count
+     *     as rim verts. On any other edge the flag has no effect here. The
+     *     check that holds an edge's ends still when the solve changes its
+     *     length too much covers every edge, selected or not.
      *   - `lambda_factor` / `lambda_border` set the matching float in-slots.
      *   - `use_x/y/z` set the matching bool in-slots; only enabled-axis
      *     coordinates of the solution are written back.
@@ -2581,6 +2589,7 @@ extern "C"
     void bms_smooth_laplacian(BMesh *bm,
                               BMVert **verts, int verts_len,
                               BMFace **region_faces, int region_faces_len,
+                              BMEdge **selected_edges, int selected_edges_len,
                               float lambda_factor, float lambda_border,
                               bool use_x, bool use_y, bool use_z,
                               bool preserve_volume);

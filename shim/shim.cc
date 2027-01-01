@@ -7223,12 +7223,13 @@ extern "C"
 
     /* Invoke BMesh's `smooth_laplacian_vert` operator: assemble and solve one
      * cotangent-weighted Laplacian system over the named verts. See shim.h for
-     * the slot mapping and the region/free-variable split. The smoothing region
-     * is driven by the face SELECT flags, so this shim clears SELECT on all
-     * faces and edges, selects exactly `region_faces`, then runs the BMOP. */
+     * the slot mapping and the region/free-variable split. The operator reads the
+     * face and edge SELECT flags, so this shim clears them all, sets them on
+     * exactly `region_faces` and `selected_edges`, then runs the BMOP. */
     void bms_smooth_laplacian(BMesh *bm,
                               BMVert **verts, int verts_len,
                               BMFace **region_faces, int region_faces_len,
+                              BMEdge **selected_edges, int selected_edges_len,
                               float lambda_factor, float lambda_border,
                               bool use_x, bool use_y, bool use_z,
                               bool preserve_volume)
@@ -7237,8 +7238,8 @@ extern "C"
 
         /* The operator reads the region from the face SELECT flags and treats a
          * boundary edge as a rim contributor only when it is unselected, so
-         * start from a clean slate: no edge selected, only the region faces
-         * selected. */
+         * clear both, then flag only the listed faces and edges. The flags are
+         * set directly: nothing is flushed to other elements. */
         BMIter iter;
         BMEdge *e;
         BM_ITER_MESH(e, &iter, bm, BM_EDGES_OF_MESH)
@@ -7253,6 +7254,10 @@ extern "C"
         for (int i = 0; i < region_faces_len; i++)
         {
             BM_elem_flag_enable(region_faces[i], BM_ELEM_SELECT);
+        }
+        for (int i = 0; i < selected_edges_len; i++)
+        {
+            BM_elem_flag_enable(selected_edges[i], BM_ELEM_SELECT);
         }
 
         BMOperator op;
