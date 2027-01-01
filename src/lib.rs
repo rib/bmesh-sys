@@ -2751,14 +2751,20 @@ unsafe extern "C" {
     ) -> c_int;
 
     /// Invoke BMesh's `dissolve_degenerate` BMOP on the supplied edge set.
-    /// Numeric cleanup pass for collapsing zero-length edges and clipping
-    /// near-collinear loop ears within a tolerance.
+    /// Numeric cleanup pass that collapses short edges, then clips face
+    /// corners that fold back on themselves, within a tolerance. A corner is
+    /// tested only if both its sides are in the input set.
     ///
     /// - `dist` — distance tolerance (world units). Edges whose squared
-    ///   length is below `dist * dist` are collapsed; loop ears whose
-    ///   collinearity error is at most `dist` are split and the introduced
-    ///   joining edge is also collapsed. At `dist = 0` only exact-zero-length
-    ///   edges and exactly collinear ears qualify.
+    ///   length is strictly below `dist * dist` are collapsed. A corner is
+    ///   clipped when the gap between the far end of its shorter side and the
+    ///   point the same distance along its longer side is at most `dist`. That
+    ///   gap is zero for a complete fold and twice the shorter side for a
+    ///   straight corner, so straight corners are not clipped merely for being
+    ///   straight. At `dist = 0` the length pass removes nothing, and a corner
+    ///   is clipped only if its computed gap is exactly 0. That holds for any
+    ///   corner with a zero-length side. Rounding can leave a gap at an exact
+    ///   fold, and such a corner stays.
     ///
     /// The `edges` buffer may be null with a zero length; the per-edge
     /// length test is gated on the input-flag set so a zero-length input

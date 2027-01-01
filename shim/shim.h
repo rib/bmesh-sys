@@ -2703,17 +2703,26 @@ extern "C"
 
     /* Invoke BMesh's `dissolve_degenerate` operator on the supplied edge set.
      * Numeric cleanup pass: collapses every input edge shorter than `dist`,
-     * then clips degenerate "ear" loops on the still-present faces (loops
-     * whose two incident edges are collinear within `dist`).
+     * then clips face corners that fold back on themselves to within `dist`.
+     * Both sides of a corner must be in the input set for it to be tested.
+     *
+     * A corner is measured by the gap between the far end of its shorter
+     * side and the point the same distance along its longer side. The gap is
+     * zero for a complete fold and twice the shorter side for a straight
+     * corner, so straight corners are not clipped merely for being straight.
      *
      * Parameters map 1:1 onto the operator's slots:
      *
      *   - `dist`  — distance tolerance (world units). Edges with squared
-     *               length below `dist * dist` are collapsed; loop ears
-     *               whose collinearity error is at most `dist` are split
-     *               and the introduced joining edge is also collapsed.
-     *               At `dist = 0` only exact-zero-length edges and exactly
-     *               collinear ears qualify; in practice a sanity-check pass.
+     *               length strictly below `dist * dist` are collapsed;
+     *               corners whose gap is at most `dist` are clipped, by
+     *               collapsing the edge that joins the two ends of the gap
+     *               (added by a face split where there is none).
+     *               At `dist = 0` the length pass removes nothing, and a
+     *               corner is clipped only if its computed gap is exactly
+     *               0. That holds for any corner with a zero-length side.
+     *               Rounding can leave a gap at an exact fold, and such a
+     *               corner stays.
      *
      * The `edges` buffer may be null with a zero length, in which case the
      * operator iterates the whole mesh but the input-flag check (which gates
