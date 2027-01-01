@@ -4409,6 +4409,129 @@ unsafe extern "C" {
         r_faces_double: *mut *mut BMFace,
         r_faces_double_tot: *mut c_int,
     );
+
+    /// Triangulate many faces in place: every face with at least
+    /// `min_vertices` corners, or with `tag_only` just those of them listed in
+    /// `faces`. The methods are as for [`bms_face_triangulate`].
+    ///
+    /// Returns `false`, leaving the mesh and its tags untouched, if
+    /// `min_vertices` is below 4 (the routine would re-cut triangles it had
+    /// just made), or with `tag_only` if `faces_len` is negative or `faces` is
+    /// null with a non-zero length.
+    ///
+    /// **Tags.** With `tag_only`, `BM_ELEM_TAG` is first cleared on every face,
+    /// so faces tagged earlier are not cut, and then set on `faces`. Edge and
+    /// vertex tags are not cleared. Afterwards the listed faces, the new
+    /// triangles and the new edges are tagged. Without `tag_only`, `faces` is
+    /// ignored and may be null, no tag is set or cleared, and each triangle
+    /// inherits the tag of the face it was cut from.
+    ///
+    /// **Coincident triangles are deleted.** A new triangle on the same three
+    /// vertices as an existing one, in either winding, is removed and the
+    /// existing one is kept. One is missed if two edges join the same two
+    /// vertices and the two triangles use different ones for the new triangle's
+    /// first side. Hidden faces are cut, and deleted, like visible ones.
+    ///
+    /// **Normals and selection are not refreshed.** Each triangle keeps the
+    /// stored normal of the face it was cut from, vertex normals are left
+    /// alone, and the triangles of a selected face come out unselected.
+    /// N-gons are projected along their stored normal, so refresh stale
+    /// normals first, e.g. with [`bms_mesh_normals_update`].
+    ///
+    /// **Dangling handles.** The last triangle of a cut face takes over that
+    /// face's handle, so an input handle is normally still live, but it
+    /// dangles if that triangle was deleted as coincident. Loop handles of
+    /// every cut face dangle. Vertex and edge handles stay valid.
+    ///
+    /// # Safety
+    /// `bm` must be a live mesh. With `tag_only`, `faces` must point to
+    /// `faces_len` live faces of `bm`.
+    pub fn bms_mesh_triangulate(
+        bm: *mut BMesh,
+        faces: *mut *mut BMFace,
+        faces_len: c_int,
+        quad_method: c_int,
+        ngon_method: c_int,
+        min_vertices: c_int,
+        tag_only: bool,
+    ) -> bool;
+
+    /// Run BMesh's `triangulate` operator on `faces` and capture its four
+    /// outputs. Faces with more than three corners are cut. The order of
+    /// `faces` has no effect: they are cut in mesh iteration order.
+    ///
+    /// - `faces.out` -> `out_faces`: the triangles the cut faces became, plus
+    ///   any input face that was already a triangle. Hidden faces are left out.
+    /// - `edges.out` -> `out_edges`: the edges along the cuts that no face used
+    ///   before. An existing wire edge there is listed although it is not new;
+    ///   an edge another face already used is not. Hidden edges are left out.
+    ///   The cut edges of a hidden face are themselves visible, so are listed.
+    /// - `face_map.out` -> `out_map_keys` / `out_map_values`: each triangle made
+    ///   by cutting, and the input face it was cut from. The input face is
+    ///   itself a key, as it becomes one of the triangles. Input triangles have
+    ///   no entry. Hidden faces are included.
+    /// - `face_map_double.out` -> `out_double_keys` / `out_double_values`: each
+    ///   such triangle that lies on the three vertices of an already existing
+    ///   triangle, and the input face it was cut from. Hidden faces are
+    ///   included.
+    ///
+    /// **Coincident triangles are kept** in the mesh, and appear in the first
+    /// and third outputs too.
+    ///
+    /// Both lists are in mesh iteration order. **The order of the map entries
+    /// means nothing** and can differ between runs, as the maps are hashed by
+    /// pointer; key `i` belongs to value `i`.
+    ///
+    /// For each output, up to `min(len, cap)` entries are written, and the full
+    /// length goes to the matching `r_*_len`, which may be null. A length above
+    /// its cap signals truncation. A buffer may be null only when its cap is
+    /// zero. Every call cuts the mesh, so a first call cannot be used to learn
+    /// the lengths: the sum of `len - 2` over `faces` is enough for each buffer.
+    ///
+    /// **Normals are refreshed on return**, for every face and vertex in the
+    /// mesh. They are not refreshed first, and n-gons are projected along their
+    /// stored normal, so refresh stale normals beforehand.
+    ///
+    /// **Selection is flushed on return** for the mesh's select mode. A mesh
+    /// made by this crate has no select mode, so the flush changes no flag: the
+    /// triangles of a selected face come out unselected, and edges and faces
+    /// between selected vertices do not become selected.
+    ///
+    /// `BM_ELEM_TAG` is cleared on every face and edge in the mesh, then left
+    /// set on the output elements.
+    ///
+    /// **Dangling handles.** Face, edge and vertex handles all stay valid, each
+    /// cut input face being one of its own triangles. Loop handles of every cut
+    /// face dangle.
+    ///
+    /// Returns `0`, or `-1` if the operator rejected the input, in which case
+    /// nothing is written.
+    ///
+    /// # Safety
+    /// `bm` must be a live mesh and `faces` must point to `faces_len` live
+    /// faces of it. Each buffer must be writable for its stated capacity.
+    #[allow(clippy::too_many_arguments)]
+    pub fn bms_triangulate_out(
+        bm: *mut BMesh,
+        faces: *mut *mut BMFace,
+        faces_len: c_int,
+        quad_method: c_int,
+        ngon_method: c_int,
+        out_faces: *mut *mut BMFace,
+        out_faces_cap: c_int,
+        r_faces_len: *mut c_int,
+        out_edges: *mut *mut BMEdge,
+        out_edges_cap: c_int,
+        r_edges_len: *mut c_int,
+        out_map_keys: *mut *mut BMFace,
+        out_map_values: *mut *mut BMFace,
+        out_map_cap: c_int,
+        r_map_len: *mut c_int,
+        out_double_keys: *mut *mut BMFace,
+        out_double_values: *mut *mut BMFace,
+        out_double_cap: c_int,
+        r_double_len: *mut c_int,
+    ) -> c_int;
 }
 
 // ---- Snapshot: flat-buffer mesh export ----

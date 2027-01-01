@@ -21,6 +21,7 @@
 #include "intern/bmesh_interp.hh"
 #include "intern/bmesh_operator_api.hh"
 #include "tools/bmesh_bevel.hh"
+#include "tools/bmesh_triangulate.hh"
 #include "BKE_curveprofile.h"
 #include "BKE_customdata.hh"
 #include "DNA_curveprofile_types.h"
@@ -959,6 +960,108 @@ extern "C"
                                           r_faces_new_tot,
                                           /*r_faces_double=*/nullptr,
                                           /*r_faces_double_tot=*/nullptr);
+    }
+
+    bool bms_mesh_triangulate(BMesh *bm,
+                              BMFace **faces, int faces_len,
+                              int quad_method,
+                              int ngon_method,
+                              int min_vertices,
+                              bool tag_only)
+    {
+        if (min_vertices < 4)
+        {
+            return false;
+        }
+        if (tag_only)
+        {
+            if (faces_len < 0 || (faces_len > 0 && faces == nullptr))
+            {
+                return false;
+            }
+            BM_mesh_elem_hflag_disable_all(bm, BM_FACE, BM_ELEM_TAG, false);
+            for (int i = 0; i < faces_len; ++i)
+            {
+                BM_elem_flag_enable(faces[i], BM_ELEM_TAG);
+            }
+        }
+        BM_mesh_triangulate(
+            bm, quad_method, ngon_method, min_vertices, tag_only, nullptr, nullptr, nullptr);
+        return true;
+    }
+
+    int bms_triangulate_out(BMesh *bm,
+                            BMFace **faces, int faces_len,
+                            int quad_method,
+                            int ngon_method,
+                            BMFace **out_faces, int out_faces_cap, int *r_faces_len,
+                            BMEdge **out_edges, int out_edges_cap, int *r_edges_len,
+                            BMFace **out_map_keys, BMFace **out_map_values,
+                            int out_map_cap, int *r_map_len,
+                            BMFace **out_double_keys, BMFace **out_double_values,
+                            int out_double_cap, int *r_double_len)
+    {
+        BMOperator op;
+        if (!BMO_op_initf(bm,
+                          &op,
+                          BMO_FLAG_DEFAULTS,
+                          "triangulate faces=%eb quad_method=%i ngon_method=%i",
+                          reinterpret_cast<BMHeader **>(faces),
+                          faces_len,
+                          quad_method,
+                          ngon_method))
+        {
+            return -1;
+        }
+        BMO_op_exec(bm, &op);
+
+        BMOpSlot *faces_slot = BMO_slot_get(op.slots_out, "faces.out");
+        BMFace **face_items = reinterpret_cast<BMFace **>(faces_slot->data.buf);
+        for (int i = 0; i < faces_slot->len && i < out_faces_cap; ++i)
+        {
+            out_faces[i] = face_items[i];
+        }
+        if (r_faces_len)
+        {
+            *r_faces_len = faces_slot->len;
+        }
+
+        BMOpSlot *edges_slot = BMO_slot_get(op.slots_out, "edges.out");
+        BMEdge **edge_items = reinterpret_cast<BMEdge **>(edges_slot->data.buf);
+        for (int i = 0; i < edges_slot->len && i < out_edges_cap; ++i)
+        {
+            out_edges[i] = edge_items[i];
+        }
+        if (r_edges_len)
+        {
+            *r_edges_len = edges_slot->len;
+        }
+
+        auto read_map = [&op](const char *slot_name,
+                              BMFace **out_keys, BMFace **out_values, int cap, int *r_len) {
+            int count = 0;
+            BMOIter oiter;
+            for (void *key = BMO_iter_new(&oiter, op.slots_out, slot_name, 0); key;
+                 key = BMO_iter_step(&oiter))
+            {
+                if (count < cap)
+                {
+                    out_keys[count] = static_cast<BMFace *>(key);
+                    out_values[count] = static_cast<BMFace *>(BMO_iter_map_value_ptr(&oiter));
+                }
+                count++;
+            }
+            if (r_len)
+            {
+                *r_len = count;
+            }
+        };
+        read_map("face_map.out", out_map_keys, out_map_values, out_map_cap, r_map_len);
+        read_map("face_map_double.out",
+                 out_double_keys, out_double_values, out_double_cap, r_double_len);
+
+        BMO_op_finish(bm, &op);
+        return 0;
     }
 
     bool bms_snapshot(BMesh *bm,

@@ -335,6 +335,99 @@ extern "C"
                                            BMFace **r_faces_double,
                                            int *r_faces_double_tot);
 
+    /* Triangulate many faces in place. Wraps BMesh's `BM_mesh_triangulate`
+     * called without output maps. Cuts every face with at least
+     * `min_vertices` corners; with `tag_only`, only those listed in `faces`.
+     *
+     * `min_vertices` must be 4 or more: below that the routine would go on to
+     * re-cut triangles, including the ones it has just made. Returns false,
+     * with the mesh and its tags untouched, for a smaller minimum, or with
+     * `tag_only` for a negative `faces_len` or a null `faces` of non-zero
+     * length. Returns true otherwise.
+     *
+     * Tags (BM_ELEM_TAG): with `tag_only` the tag is first cleared on every
+     * face, hidden ones included, then set on `faces`. Edge and vertex tags
+     * are not cleared. The routine adds the tag to each new triangle and to
+     * each edge it reports as new. Without `tag_only`, `faces` is ignored
+     * and no tag is changed, each triangle inheriting the cut face's tag.
+     *
+     * A new triangle on the same three vertices as an existing triangle, in
+     * either winding, is deleted and the existing one is kept. One is missed
+     * if two edges join the same two vertices and the two triangles use
+     * different ones for the new triangle's first side. Hidden faces are
+     * treated like visible ones.
+     *
+     * Normals and selection are not refreshed: each triangle keeps the cut
+     * face's stored normal, vertex normals stay as they were, and the new
+     * triangles are unselected. N-gons are projected along their stored
+     * normal, so stored normals must be current on entry.
+     *
+     * The last triangle of a cut face takes over that face's pointer, so an
+     * input pointer dangles if that triangle was deleted as coincident. Loop
+     * pointers of every cut face dangle. Vertex and edge pointers stay
+     * valid. */
+    bool bms_mesh_triangulate(BMesh *bm,
+                              BMFace **faces, int faces_len,
+                              int quad_method,
+                              int ngon_method,
+                              int min_vertices,
+                              bool tag_only);
+
+    /* Maps to BMesh's `triangulate` operator and captures its output slots.
+     * Cuts each of `faces` that has more than three corners. The order of
+     * `faces` has no effect: faces are cut in mesh iteration order.
+     *
+     *   - `faces.out` -> `out_faces`: the triangles the cut faces became,
+     *     plus any input face that was already a triangle. Visible only.
+     *   - `edges.out` -> `out_edges`: the edges along the cuts that no face
+     *     used before. That includes an existing wire edge, and leaves out an
+     *     edge that another face already used. Visible only.
+     *   - `face_map.out` -> `out_map_keys` / `out_map_values`: every triangle
+     *     made by cutting, to the input face it was cut from. The input face
+     *     is itself a key, since it becomes one of the triangles. Input
+     *     triangles have no entry. Hidden faces are included.
+     *   - `face_map_double.out` -> `out_double_keys` / `out_double_values`:
+     *     every such triangle that lies on the vertices of an already
+     *     existing triangle, to the input face it was cut from. Hidden faces
+     *     are included. These triangles are kept in the mesh, and are in the
+     *     two outputs above as well.
+     *
+     * The two lists are in mesh iteration order. The maps are hashed by
+     * pointer, so their order means nothing and can differ between runs; the
+     * i-th key belongs to the i-th value.
+     *
+     * For each output, up to `min(len, cap)` entries are written and the full
+     * length goes to the matching `r_*_len`, which may be null. A buffer may
+     * be null only when its cap is zero. Every call cuts the mesh, so size
+     * the buffers beforehand: the sum of `len - 2` over `faces` is enough for
+     * each.
+     *
+     * Face and edge tags (BM_ELEM_TAG) are cleared over the whole mesh and
+     * left set on the output elements, hidden ones included.
+     *
+     * On return the operator recomputes every face and vertex normal in the
+     * mesh, and flushes selection for the mesh's select mode. A mesh from
+     * `bms_mesh_create` has no select mode, so the flush changes no flag and
+     * the triangles of a selected face come out unselected. Normals are not
+     * refreshed first, and n-gons are projected along their stored normal, so
+     * stored normals must be current on entry.
+     *
+     * No face, edge or vertex pointer is invalidated. Loop pointers of every
+     * cut face dangle.
+     *
+     * Returns 0, or -1 if BMO_op_initf rejected the input, in which case
+     * nothing is written. */
+    int bms_triangulate_out(BMesh *bm,
+                            BMFace **faces, int faces_len,
+                            int quad_method,
+                            int ngon_method,
+                            BMFace **out_faces, int out_faces_cap, int *r_faces_len,
+                            BMEdge **out_edges, int out_edges_cap, int *r_edges_len,
+                            BMFace **out_map_keys, BMFace **out_map_values,
+                            int out_map_cap, int *r_map_len,
+                            BMFace **out_double_keys, BMFace **out_double_values,
+                            int out_double_cap, int *r_double_len);
+
     /* Snapshot the mesh into flat buffers. The caller pre-sizes the verts/edges/
      * face_offsets/face_lens buffers using the tot* counts (verts: tot*3 floats,
      * edges: tot*2 ints, face_offsets/face_lens: tot ints). face_verts_cap should
