@@ -2536,9 +2536,11 @@ extern "C"
     /* Invoke BMesh's `smooth_laplacian_vert` operator: relax each input vertex
      * by assembling and solving one cotangent-weighted Laplacian system (a
      * single implicit/backward-Euler smoothing step). Interior verts use the
-     * area-normalised cotangent weights at strength `lambda_factor`; rim verts
-     * (on a topological boundary or adjacent to a face outside the region) use
-     * a uniform edge-length weighting at strength `lambda_border`.
+     * area-normalised cotangent weights at strength `lambda_factor`. Rim verts
+     * (on an edge with exactly one face, or adjacent to a face outside the
+     * region) use `lambda_border` and weight only their one-face edges, by
+     * inverse length. A rim vert with no such edge has no neighbour terms, and
+     * a positive `lambda_border` pulls it toward the origin.
      *
      * The operator's smoothing region is carried by the face SELECT flags, not
      * a slot: this shim selects exactly the faces in `region_faces` (and clears
@@ -2547,22 +2549,35 @@ extern "C"
      * behaves as boundary. Pass the whole face set to treat the entire mesh as
      * the region.
      *   - `verts` / `verts_len` fill the `verts=%eb` element buffer in-slot;
-     *     these are the vertices free to move (all other verts are pinned as
-     *     fixed boundary conditions). May be null with `verts_len` 0 (no-op).
+     *     these are the vertices free to move. Any other vertex never moves,
+     *     but the solve places it at the origin, not at its real position. If
+     *     it is inside the region or on a one-face edge, it also keeps its own
+     *     equation, which can pull the free verts beside it. May be null with
+     *     `verts_len` 0: no vertex moves, but the SELECT flags are still reset
+     *     and normals recalculated.
      *   - `region_faces` / `region_faces_len` select the region faces. May be
      *     null with `region_faces_len` 0, in which case no face is selected and
-     *     the assembly has no cotangent support (every free vert stays put).
+     *     there are no cotangent terms. A free vert that touches no region face
+     *     stays put unless it is on a one-face edge. There its equation keeps
+     *     length terms that neither lambda scales, so it can move even when
+     *     both are 0.
      *   - `lambda_factor` / `lambda_border` set the matching float in-slots.
      *   - `use_x/y/z` set the matching bool in-slots; only enabled-axis
      *     coordinates of the solution are written back.
-     *   - `preserve_volume` sets the matching bool in-slot; when true the mesh
-     *     volume is measured before/after and the free verts are rescaled about
-     *     the origin to restore it.
+     *   - `preserve_volume` sets the matching bool in-slot; when true, every
+     *     vertex of `verts` is then scaled about the origin, on the enabled
+     *     axes, by the cube root of the old volume over the new. Both are
+     *     absolute values of the whole mesh's signed volume, so its sign is
+     *     ignored. The size is restored exactly only if `verts` covers every
+     *     face's vertices and all axes are enabled; a new volume of zero skips
+     *     the scaling. The volume is summed over each face's tessellation,
+     *     which for faces of more than three sides depends on the face normals
+     *     stored at the call.
      *
      * The operator has no output slot; vertex positions are mutated in place,
      * and face/edge SELECT flags are left as this shim set them. Element
-     * pointers must remain valid for the duration of the call. A mesh with no
-     * faces is a no-op. */
+     * pointers must remain valid for the duration of the call. In a mesh with
+     * no faces, no vertex moves. */
     void bms_smooth_laplacian(BMesh *bm,
                               BMVert **verts, int verts_len,
                               BMFace **region_faces, int region_faces_len,
