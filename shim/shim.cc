@@ -494,6 +494,17 @@ extern "C"
         return BM_edge_rotate(bm, e, ccw, 0);
     }
 
+    /* The bit values published for `check_flag`. */
+    static_assert(BM_EDGEROT_CHECK_EXISTS == (1 << 0));
+    static_assert(BM_EDGEROT_CHECK_SPLICE == (1 << 1));
+    static_assert(BM_EDGEROT_CHECK_DEGENERATE == (1 << 2));
+    static_assert(BM_EDGEROT_CHECK_BEAUTY == (1 << 3));
+
+    BMEdge *bms_edge_rotate_ex(BMesh *bm, BMEdge *e, bool ccw, short check_flag)
+    {
+        return BM_edge_rotate(bm, e, ccw, check_flag);
+    }
+
     /* --- Phase M: subdivision basics --- */
 
     BMVert *bms_edge_split(BMesh *bm, BMEdge *e, BMVert *v, float fac, BMEdge **r_e)

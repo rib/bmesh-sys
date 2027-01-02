@@ -159,6 +159,15 @@ extern "C"
      * joined one. */
     BMFace *bms_faces_join(BMesh *bm, BMFace **faces, int totface);
 
+    /* Single-edge rotation with a caller-chosen set of optional checks.
+     *
+     * `check_flag` is a bitwise OR of 1 << 0 (exists), 1 << 1 (splice),
+     * 1 << 2 (degenerate) and 1 << 3 (beauty), and is passed on unchanged.
+     * Returns the edge now joining the rotated corners, or null. A null return
+     * does not always mean that the mesh is untouched: the join or the split
+     * that make up the rotation can fail after the checks have passed. */
+    BMEdge *bms_edge_rotate_ex(BMesh *bm, BMEdge *e, bool ccw, short check_flag);
+
     /* Radial-cycle reads.
      *
      * An edge stores a single pointer into its radial cycle -- its *entry*

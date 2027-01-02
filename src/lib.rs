@@ -355,6 +355,69 @@ unsafe extern "C" {
     /// bmesh: `BM_edge_rotate` with `check_flag = 0`.
     pub fn bms_edge_rotate(bm: *mut BMesh, e: *mut BMEdge, ccw: bool) -> *mut BMEdge;
 
+    /// bmesh: `BM_edge_rotate`. Rotates `e` one corner around the two faces
+    /// that share it, with the optional checks named in `check_flag`: any
+    /// combination of the `BMS_EDGEROT_CHECK_*` bits, or 0 for none.
+    ///
+    /// `bm` and `e` must be live, and `e` must belong to `bm`. On success `e`
+    /// has been deleted and the returned edge joins the two new corners. That
+    /// edge is newly made with a copy of `e`'s data, unless
+    /// [`BMS_EDGEROT_CHECK_SPLICE`] found one to reuse.
+    ///
+    /// If the new corners are already joined by an edge and neither the exists
+    /// nor the splice check is set, a second, parallel edge is made and
+    /// returned. The split looks up an edge between the corners for itself, so
+    /// the two faces may end up on the older edge, leaving the returned one
+    /// without faces.
+    ///
+    /// Some inputs have no defined result; see the last section.
+    ///
+    /// # Null return
+    ///
+    /// Null means the rotation was not completed. It does **not** by itself
+    /// mean that the mesh is unchanged.
+    ///
+    /// The mesh is unchanged when the call is refused up front: `e` does not
+    /// have exactly two faces, those faces have the same vertex next to `e` at
+    /// either end, or a requested check refuses. The refusing checks run in the
+    /// order beauty, exists, degenerate.
+    ///
+    /// After that point the two faces are joined and the result is split, and
+    /// either step can fail without being undone:
+    ///
+    /// - If the join fails, `e` and both faces remain, but the second face may
+    ///   have had its winding reversed to match the first.
+    /// - If the split fails, for instance because the new corners are
+    ///   neighbours on the joined face, `e` is gone and one merged face stands
+    ///   in place of the two.
+    ///
+    /// In both cases an edge made for the rotation stays in the mesh as a wire
+    /// edge. If both faces use an edge that already joined the new corners, and
+    /// no other face does, a join that succeeds deletes that edge. After a null
+    /// return, `e` and that edge may therefore both be dangling, unless the
+    /// caller has ruled out a failed split.
+    ///
+    /// # Undefined results
+    ///
+    /// - The new corners are one vertex, and the exists check is clear.
+    /// - A face visits an end of `e` more than once, and its first visit,
+    ///   counted from the face's first corner, is not beside the other end. The
+    ///   call can read through a null pointer, whatever checks are set. With
+    ///   the degenerate check, the same holds for a new corner that its face
+    ///   visits more than once, if the first visit is not beside the end of `e`
+    ///   next to that corner.
+    /// - Splicing is set and the exists check is clear, both faces and no other
+    ///   use the existing edge, and the rotation completes. The join has
+    ///   deleted the edge whose pointer is returned. Its storage may be free, or
+    ///   may already hold the edge that the split made, so a non-null return
+    ///   does not show that the pointer is live.
+    pub fn bms_edge_rotate_ex(
+        bm: *mut BMesh,
+        e: *mut BMEdge,
+        ccw: bool,
+        check_flag: std::os::raw::c_short,
+    ) -> *mut BMEdge;
+
     /// bmesh: `BM_faces_join` with `do_del=true`, reporting any double but
     /// discarding it. Joins N faces into one. Equivalent to calling
     /// `bms_faces_join_ex` with `do_del = true` and a non-null `r_double`
@@ -4303,6 +4366,26 @@ pub const BMS_DELIM_MATERIAL: c_int = 1 << 1;
 pub const BMS_DELIM_SEAM: c_int = 1 << 2;
 pub const BMS_DELIM_SHARP: c_int = 1 << 3;
 pub const BMS_DELIM_UV: c_int = 1 << 4;
+
+// ---- Check bits for `bms_edge_rotate_ex` ----
+//
+// Bitmask values matching BMesh's `BM_EDGEROT_CHECK_*` enum. Combine with `|`.
+
+/// Refuse if any edge, wire edges included, already joins the two new corners.
+/// Takes precedence over [`BMS_EDGEROT_CHECK_SPLICE`]: with both set, an
+/// existing edge is a refusal and is never reused.
+pub const BMS_EDGEROT_CHECK_EXISTS: std::os::raw::c_short = 1 << 0;
+/// Reuse an edge that already joins the two new corners, keeping its own data,
+/// instead of making a parallel one. This bit never refuses a rotation, and has
+/// an effect only when [`BMS_EDGEROT_CHECK_EXISTS`] is clear.
+pub const BMS_EDGEROT_CHECK_SPLICE: std::os::raw::c_short = 1 << 1;
+/// Refuse if the rotation would turn a corner at the new edge over, relative to
+/// the matching corner at the old edge, or leave a corner there with almost no
+/// angle.
+pub const BMS_EDGEROT_CHECK_DEGENERATE: std::os::raw::c_short = 1 << 2;
+/// Refuse unless the new edge would be strictly shorter than the old one. Equal
+/// lengths are refused.
+pub const BMS_EDGEROT_CHECK_BEAUTY: std::os::raw::c_short = 1 << 3;
 
 // ---- Quad corner types for `bms_subdivide_edges` ----
 //
